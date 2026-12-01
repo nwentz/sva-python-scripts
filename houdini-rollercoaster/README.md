@@ -1,0 +1,69 @@
+# Procedural Houdini Rollercoaster
+
+A procedural, physics-based rollercoaster built in Houdini 22.0. The track, rails, ties and cart are generated from a small JSON description of the route — hill heights and turn radii — rather than modeled by hand. The cart's speed comes from an energy model, and its banking comes from the physics of a banked turn.
+
+**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 17.5 s, 1280x720, 24 fps (click to play/download).
+
+## What it does
+
+1. **Control points → spline.** Each route segment is a straight (length + height knots) or a turn (radius, sweep, direction, height knots). A Catmull-Rom spline is passed through the sampled control points ([`scripts/sop/control_points.py`](scripts/sop/control_points.py)).
+2. **Even arc length.** A Resample SOP enforces 0.35 m spacing, so "distance along track" is real distance ([`config/track.json`](config/track.json)).
+3. **Energy-based speed.** At every point: `v² = v₀² + 2g(h₀ − h) − 2cd`, with `g = 9.81`, `v₀ = 2`, `h₀ = 18`, `c = 0.12` ([`scripts/sop/speed_model.py`](scripts/sop/speed_model.py)).
+4. **One shared frame set.** Parallel transport (minimal rotation) gives a non-flipping `tangent` / `up` / `side` frame at every point. Physics bank `atan(v²/(g·r))` is rolled about the tangent and clamped to ±60° ([`scripts/sop/frames.py`](scripts/sop/frames.py)). Rails, ties and the cart all read these same attributes, so there is only one source of twist.
+5. **Validation paint.** Points with `v² <= 0` (stall) or where the bank clamp was active are painted red; everything else is green ([`scripts/sop/validation.py`](scripts/sop/validation.py)).
+6. **Speed graph.** Speed vs distance is built as Houdini geometry, with an orange marker driven by the same motion model as the cart ([`scripts/sop/speed_graph.py`](scripts/sop/speed_graph.py), [`scripts/cart_motion.py`](scripts/cart_motion.py)).
+7. **Cart animation.** Each frame integrates `ds = v·dt` along the track and samples the position and frames at that distance ([`scripts/sop/cart.py`](scripts/sop/cart.py)).
+
+## Results
+
+See [`reports/validation.md`](reports/validation.md) for the full report. Summary:
+
+- Track length: **208.014 m**, 596 evenly spaced points, ride time **17.40 s** (420 frames at 24 fps).
+- No stalls; no applied bank exceeds 60°.
+- Energy model matches the stored attribute to within float32 precision (1.5e-5).
+- 21 points demanded more than 60° of bank and were clamped. They are painted red on purpose: that is the "looks wrong" diagnostic from the plan. The applied geometry stays inside the limit.
+
+## Directory layout
+
+```
+config/track.json          route, constants, geometry and render settings
+hip/rollercoaster.hip      generated Houdini scene (binary)
+reports/validation.md      generated validation report
+reports/render.log         full animation render log
+render/frame.0001.png ...  rendered PNG sequence (not committed)
+rollercoaster.mp4          rendered video linked above
+scripts/build.py           builds the whole .hip from the config
+scripts/rc_config.py       shared config loader
+scripts/cart_motion.py     shared motion integration
+scripts/frame_geometry.py  mesh builders driven by the shared frames
+scripts/validate.py        writes reports/validation.md
+scripts/render.py          renders frames and encodes the mp4
+scripts/sop/               every procedural SOP as readable Python
+```
+
+## Reproduce
+
+Requires Houdini 22.0 (tested with 22.0.368). Adjust `PY` below to your `hython` path.
+
+```powershell
+$PY = "C:\Program Files\Side Effects Software\Houdini 22.0.368\bin\hython.exe"
+
+& $PY scripts/build.py                       # rebuild hip/rollercoaster.hip
+& $PY scripts/validate.py                    # regenerate reports/validation.md
+& $PY scripts/render.py --all --encode       # render + encode rollercoaster.mp4
+```
+
+Other useful commands:
+
+```powershell
+& $PY scripts/render.py --frame 100 --engine mantra   # one high-quality still
+& $PY scripts/render.py --frame 100                   # one fast OpenGL frame
+```
+
+Changing a hill height or a turn radius in `config/track.json` and re-running `build.py` is all that is needed to remodel the ride. Everything downstream — arc length, speed, banking, rails, ties, cart position and the graph — is recomputed from the same data.
+
+## Licence and rendering notes
+
+- Built and rendered with a Houdini **Education** licence, not Apprentice. Resolution was kept conservative at 1280x720 (well inside Apprentice limits), so the files remain usable if the licence is later changed.
+- The animation was rendered with the OpenGL ROP for speed; the scene also contains a Mantra ROP for higher-quality stills. The video is a clean viewport-style render, not a photorealistic film.
+- The `render/` PNG sequence is generated output and is not committed to Git; the `.mp4` is committed so the README link works directly on GitHub.
