@@ -12,6 +12,7 @@ render/
 *.png
 *.exr
 *.jpg
+!config/sky.png
 
 # OS / editor clutter
 .DS_Store

@@ -15,10 +15,12 @@ import frame_geometry as fg  # noqa: E402
 
 geometry = rc_config.load()["geometry"]
 spacing = float(geometry["tie_spacing"])
+color = tuple(geometry["tie_color"])
 
 geo = hou.pwd().geometry()
 track = hou.pwd().inputs()[0].geometry()
 material = fg.material_attrib(geo)
+a_color = fg.color_attrib(geo)
 tie_material = "/obj/materials/tie"
 points = track.points()
 distances = [point.attribValue("dist") for point in points]
@@ -41,6 +43,7 @@ while distance < length:
         geo, center, tangent, up, side,
         float(geometry["tie_depth"]), float(geometry["tie_width"]),
         float(geometry["tie_thickness"]), tie_material, material,
+        color, a_color,
     )
     placed += 1
     distance += spacing

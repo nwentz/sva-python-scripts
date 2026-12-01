@@ -100,13 +100,16 @@ obj = hou.node("/obj")
 
 MATERIALS = obj.createNode("matnet", "materials")
 MATERIALS.setPosition((-4.0, -6.0))
-make_material("rail", (0.65, 0.70, 0.78), 0.35, 0.35, emit=0.7)
-make_material("tie", (0.55, 0.34, 0.18), 0.85, emit=0.5)
-make_material("cart", (0.95, 0.12, 0.08), 0.30, 0.25, emit=0.6)
-make_material("cart_roof", (0.95, 0.96, 0.98), 0.35, 0.15, emit=0.4)
-make_material("wheel", (0.16, 0.16, 0.18), 0.55, 0.4, emit=0.3)
+# Point colours are written by every SOP, so both Mantra and the fast OpenGL
+# render show the same materials instead of relying on weak scene lights.
+make_material("rail", (1.0, 1.0, 1.0), 0.35, 0.25, emit=1.0, point_color=True)
+make_material("tie", (1.0, 1.0, 1.0), 0.85, emit=1.0, point_color=True)
+make_material("support", (1.0, 1.0, 1.0), 0.55, 0.35, emit=1.0, point_color=True)
+make_material("cart", (1.0, 1.0, 1.0), 0.30, 0.20, emit=1.0, point_color=True)
+make_material("cart_roof", (1.0, 1.0, 1.0), 0.35, 0.15, emit=1.0, point_color=True)
+make_material("wheel", (1.0, 1.0, 1.0), 0.55, 0.3, emit=1.0, point_color=True)
+make_material("tree", (1.0, 1.0, 1.0), 0.9, emit=1.0, point_color=True)
 make_material("ground", (0.07, 0.11, 0.07), 0.95, emit=0.05)
-make_material("backdrop", (0.03, 0.04, 0.07), 1.0, emit=0.35)
 make_material("graph", (1.0, 1.0, 1.0), 0.5, emit=1.0, point_color=True)
 
 # --- Centreline: control points -> spline -> resample -> speed -> frames -> validation
@@ -180,6 +183,18 @@ ties_out.setInput(0, ties_sop)
 ties_out.setPosition((6.0, 0.0))
 finish(ties, ties_out)
 
+# --- Steel support towers and lattice bracing.
+supports = obj.createNode("geo", "supports")
+supports.setPosition((-4.0, 7.0))
+label(supports, "Steel towers under the banked track")
+supports_source = merge_into(supports, "track_source", "/obj/track/OUT", (0.0, 0.0), "Shared frames")
+supports_sop = python_sop(supports, "build_supports", "supports.py", (3.0, 0.0),
+                          "Legs, cross beams and diagonal lattice bracing", supports_source)
+supports_out = supports.createNode("output", "OUT")
+supports_out.setInput(0, supports_sop)
+supports_out.setPosition((6.0, 0.0))
+finish(supports, supports_out)
+
 # --- Animated cart.
 cart = obj.createNode("geo", "cart")
 cart.setPosition((-4.0, 8.0))
@@ -212,7 +227,19 @@ ground_out = ground.createNode("output", "OUT")
 ground_out.setInput(0, ground_mat)
 finish(ground, ground_out)
 
-# --- Dark backdrop so the rails read against the sky instead of white.
+# --- Trees for scale.
+scenery = obj.createNode("geo", "scenery")
+scenery.setPosition((-4.0, 11.0))
+label(scenery, "Low-poly trees around the ride")
+scenery_source = merge_into(scenery, "track_source", "/obj/track/OUT", (0.0, 0.0), "Avoid the track")
+scenery_sop = python_sop(scenery, "build_scenery", "scenery.py", (3.0, 0.0),
+                         "Trunks and conifer foliage", scenery_source)
+scenery_out = scenery.createNode("output", "OUT")
+scenery_out.setInput(0, scenery_sop)
+scenery_out.setPosition((6.0, 0.0))
+finish(scenery, scenery_out)
+
+# --- Dark backdrop (kept for reference; the sky image handles the background).
 backdrop = obj.createNode("geo", "backdrop")
 backdrop.setPosition((-4.0, 12.0))
 backdrop_grid = backdrop.createNode("grid", "grid")
@@ -231,32 +258,21 @@ backdrop_out.setInput(0, backdrop_mat)
 finish(backdrop, backdrop_out)
 backdrop.setGenericFlag(hou.nodeFlag.Display, False)  # occludes the scene; sky stays default
 
-# --- Cook the track and graph so the camera can frame both.
+# --- Cook the track and graph; the camera frames the ride, not the graph.
 for node in (control, resample, speed, frames, validation, graph_source, plot):
     cook(node)
 
 positions = [hou.Vector3(point.position()) for point in validation.geometry().points()]
-graph_positions = [hou.Vector3(point.position()) for point in plot.geometry().points()]
-graph_x0 = graph_pos[0] + min(p.x() for p in graph_positions) * graph_scale
-graph_x1 = graph_pos[0] + max(p.x() for p in graph_positions) * graph_scale
-graph_y0 = graph_pos[1] + min(p.y() for p in graph_positions) * graph_scale
-graph_y1 = graph_pos[1] + max(p.y() for p in graph_positions) * graph_scale
-
-min_x = min(min(p.x() for p in positions), graph_x0)
-max_x = max(max(p.x() for p in positions), graph_x1)
-min_y = min(min(p.y() for p in positions), graph_y0)
-max_y = max(max(p.y() for p in positions), graph_y1)
-min_z = min(min(p.z() for p in positions), graph_pos[2])
-max_z = max(max(p.z() for p in positions), graph_pos[2])
+min_x = min(p.x() for p in positions)
+max_x = max(p.x() for p in positions)
+min_y = min(p.y() for p in positions)
+max_y = max(p.y() for p in positions)
+min_z = min(p.z() for p in positions)
+max_z = max(p.z() for p in positions)
 center_x = (min_x + max_x) * 0.5
 center_y = (min_y + max_y) * 0.5
 center_z = (min_z + max_z) * 0.5
 span = max(max_x - min_x, max_z - min_z, (max_y - min_y) * 1.3)
-
-backdrop.parm("tx").set(center_x)
-backdrop.parm("ty").set(center_y)
-backdrop.parm("tz").set(max_z + span * 2.0)
-backdrop.parm("ry").set(180.0)
 
 target = obj.createNode("null", "cam_target")
 target.parm("tx").set(center_x)
@@ -266,14 +282,51 @@ target.parm("tz").set(center_z)
 camera = obj.createNode("cam", "camera")
 camera.setPosition((-1.0, 10.0))
 resolution = cfg["render"]["resolution"]
-camera.parm("resx").set(int(resolution[0]))
-camera.parm("resy").set(int(resolution[1]))
-camera.parm("focal").set(38.0)
+width, height = int(resolution[0]), int(resolution[1])
+camera.parm("resx").set(width)
+camera.parm("resy").set(height)
+focal = 38.0
+camera.parm("focal").set(focal)
 camera.parm("tx").set(center_x - span * 0.45)
 camera.parm("ty").set(center_y + span * 0.55)
 camera.parm("tz").set(min_z - span * 0.95)
 camera.setWorldTransform(camera.buildLookatRotation(target, hou.Vector3(0.0, 1.0, 0.0)))
-label(camera, "Wide shot: ride and speed graph")
+label(camera, "Wide shot of the ride; graph is pinned to the bottom")
+
+# --- Pin the speed graph to a strip along the bottom of the camera frame.
+cam_pos = hou.Vector3(
+    camera.parm("tx").eval(), camera.parm("ty").eval(), camera.parm("tz").eval()
+)
+target_pos = hou.Vector3(
+    target.parm("tx").eval(), target.parm("ty").eval(), target.parm("tz").eval()
+)
+direction = target_pos - cam_pos
+direction = direction / direction.length()
+rows = camera.worldTransform().asTupleOfTuples()
+cam_right = hou.Vector3(rows[0][0], rows[0][1], rows[0][2])
+cam_up = hou.Vector3(rows[1][0], rows[1][1], rows[1][2])
+distance = span * 0.55
+cam_back = hou.Vector3(rows[2][0], rows[2][1], rows[2][2])
+visible_height = 2.0 * distance * ((36.0 * height / width) / (2.0 * focal))
+visible_width = visible_height * width / height
+graph_points = [hou.Vector3(p.position()) for p in plot.geometry().points()]
+local_width = max(p.x() for p in graph_points)
+local_height = max(p.y() for p in graph_points)
+graph_scale = (visible_width * 0.40) / local_width
+graph_width = local_width * graph_scale
+graph_height = local_height * graph_scale
+center = cam_pos + direction * distance - cam_up * (visible_height * 0.37)
+origin = center - cam_right * (graph_width * 0.5) - cam_up * (graph_height * 0.5)
+
+# Build the transform from the camera basis directly: local X = screen right,
+# local Y = screen up, local Z = toward the camera.
+graph_matrix = hou.Matrix4((
+    (cam_right.x() * graph_scale, cam_right.y() * graph_scale, cam_right.z() * graph_scale, 0.0),
+    (cam_up.x() * graph_scale, cam_up.y() * graph_scale, cam_up.z() * graph_scale, 0.0),
+    (cam_back.x(), cam_back.y(), cam_back.z(), 0.0),
+    (origin.x(), origin.y(), origin.z(), 1.0),
+))
+graph.setWorldTransform(graph_matrix)
 
 key = obj.createNode("hlight", "key_light")
 key.setPosition((-1.0, 11.0))
@@ -293,7 +346,7 @@ fill.parm("tx").set(center_x)
 fill.parm("ty").set(span * 0.7)
 fill.parm("tz").set(center_z)
 
-for obj_node in (track, graph, rails, ties, cart, ground, key, fill):
+for obj_node in (track, graph, rails, ties, supports, cart, scenery, ground, key, fill):
     obj_node.setGenericFlag(hou.nodeFlag.Render, True)
 
 # --- Render node.
@@ -315,8 +368,15 @@ gl_rop.parm("camera").set(camera.path())
 gl_rop.parm("picture").set(os.path.join(render_dir, "frame.$F4.png").replace("\\", "/"))
 label(gl_rop, "OpenGL animation, %dx%d" % (resolution[0], resolution[1]))
 
+# Sky gradient: OpenGL uses the ROP background image, Mantra uses the camera's.
+sky_image = os.path.join(ROOT, "config", "sky.png").replace("\\", "/")
+gl_rop.parm("bgimage").set(sky_image)
+camera.parm("vm_bgenable").set(1)
+camera.parm("vm_background").set(sky_image)
+
 for node in (rails_source, rails_sop, ties_source, ties_sop,
-             cart_source, cart_sop, ground_mat, backdrop_mat):
+             supports_source, supports_sop, cart_source, cart_sop,
+             scenery_source, scenery_sop, ground_mat, backdrop_mat):
     cook(node)
 
 duration = cart_motion.total_time(validation.geometry())
@@ -345,3 +405,5 @@ print("stalls: %d" % validation.geometry().intAttribValue("stall_count"))
 print("bank violations: %d" % validation.geometry().intAttribValue("over_bank_count"))
 print("max bank: %.2f deg" % validation.geometry().floatAttribValue("max_bank_deg"))
 print("tie count: %d" % ties_sop.geometry().intAttribValue("tie_count"))
+print("supports: %d" % supports_sop.geometry().intAttribValue("support_count"))
+print("trees: %d" % scenery_sop.geometry().intAttribValue("tree_count"))

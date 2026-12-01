@@ -1,6 +1,6 @@
 # Procedural Houdini Rollercoaster
 
-A procedural, physics-based rollercoaster built in Houdini 22.0. The track, rails, ties and cart are generated from a small JSON description of the route — hill heights and turn radii — rather than modeled by hand. The cart's speed comes from an energy model, and its banking comes from the physics of a banked turn.
+A procedural, physics-based rollercoaster built in Houdini 22.0. The rails, cross ties, steel support towers, trees and three-car train are generated from a small JSON description of the route — hill heights and turn radii — rather than modeled by hand. The cart's speed comes from an energy model, and its banking comes from the physics of a banked turn.
 
 **Video:** [rollercoaster.mp4](rollercoaster.mp4) — 17.5 s, 1280x720, 24 fps (click to play/download).
 
@@ -11,8 +11,9 @@ A procedural, physics-based rollercoaster built in Houdini 22.0. The track, rail
 3. **Energy-based speed.** At every point: `v² = v₀² + 2g(h₀ − h) − 2cd`, with `g = 9.81`, `v₀ = 2`, `h₀ = 18`, `c = 0.12` ([`scripts/sop/speed_model.py`](scripts/sop/speed_model.py)).
 4. **One shared frame set.** Parallel transport (minimal rotation) gives a non-flipping `tangent` / `up` / `side` frame at every point. Physics bank `atan(v²/(g·r))` is rolled about the tangent and clamped to ±60° ([`scripts/sop/frames.py`](scripts/sop/frames.py)). Rails, ties and the cart all read these same attributes, so there is only one source of twist.
 5. **Validation paint.** Points with `v² <= 0` (stall) or where the bank clamp was active are painted red; everything else is green ([`scripts/sop/validation.py`](scripts/sop/validation.py)).
-6. **Speed graph.** Speed vs distance is built as Houdini geometry, with an orange marker driven by the same motion model as the cart ([`scripts/sop/speed_graph.py`](scripts/sop/speed_graph.py), [`scripts/cart_motion.py`](scripts/cart_motion.py)).
-7. **Cart animation.** Each frame integrates `ds = v·dt` along the track and samples the position and frames at that distance ([`scripts/sop/cart.py`](scripts/sop/cart.py)).
+6. **Speed graph.** Speed vs distance is built as Houdini geometry, with an orange marker driven by the same motion model as the cart. The graph is pinned to a strip along the bottom of the camera frame ([`scripts/sop/speed_graph.py`](scripts/sop/speed_graph.py), [`scripts/cart_motion.py`](scripts/cart_motion.py)).
+7. **Train animation.** Each frame integrates `ds = v·dt` along the track; a three-car train samples the position and frames at that distance and at trailing offsets ([`scripts/sop/cart.py`](scripts/sop/cart.py)).
+8. **Structure and scenery.** Steel towers with diagonal lattice bracing are placed at even distances under the banked track, and low-poly trees give the scene scale ([`scripts/sop/supports.py`](scripts/sop/supports.py), [`scripts/sop/scenery.py`](scripts/sop/scenery.py)).
 
 ## Results
 
@@ -26,7 +27,8 @@ See [`reports/validation.md`](reports/validation.md) for the full report. Summar
 ## Directory layout
 
 ```
-config/track.json          route, constants, geometry and render settings
+config/track.json          route, constants, geometry, colours and render settings
+config/sky.png             blue sky gradient used as the render background
 hip/rollercoaster.hip      generated Houdini scene (binary)
 reports/validation.md      generated validation report
 reports/render.log         full animation render log
@@ -65,5 +67,6 @@ Changing a hill height or a turn radius in `config/track.json` and re-running `b
 ## Licence and rendering notes
 
 - Built and rendered with a Houdini **Education** licence, not Apprentice. Resolution was kept conservative at 1280x720 (well inside Apprentice limits), so the files remain usable if the licence is later changed.
-- The animation was rendered with the OpenGL ROP for speed; the scene also contains a Mantra ROP for higher-quality stills. The video is a clean viewport-style render, not a photorealistic film.
+- The animation was rendered with the OpenGL ROP for speed; the scene also contains a Mantra ROP for higher-quality stills. The video is a clean stylised render, not a photorealistic film.
+- The blue sky is `config/sky.png`, used as the OpenGL ROP background image and the camera background image for Mantra.
 - The `render/` PNG sequence is generated output and is not committed to Git; the `.mp4` is committed so the README link works directly on GitHub.

@@ -1,8 +1,8 @@
 """SOP: speed-vs-distance graph as real Houdini geometry.
 
 Input 0 is the validated track. Output is a polyline (x = distance in metres,
-y = speed * scale) plus x/y axes. This is the smallest version of the project
-and is carried into the final scene.
+y = speed * scale), axes, and an orange marker driven by the cart motion model.
+The input centreline is discarded so only the graph is drawn.
 """
 
 import os
@@ -24,10 +24,18 @@ tick = float(graph_cfg["axis_tick"])
 geo = hou.pwd().geometry()
 track = hou.pwd().inputs()[0].geometry()
 
-a_cd = geo.findPointAttrib("Cd") or geo.addAttrib(hou.attribType.Point, "Cd", (0.0, 0.0, 0.0))
-a_material = geo.findPrimAttrib("shop_materialpath")
-if a_material is None:
-    a_material = geo.addAttrib(hou.attribType.Prim, "shop_materialpath", "")
+samples = []
+for point in sorted(track.points(), key=lambda p: p.attribValue("dist")):
+    samples.append((point.attribValue("dist"), point.attribValue("speed") * scale, 0.0))
+length = track.floatAttribValue("L")
+y_max = max(s[1] for s in samples) * 1.1
+marker_dist = cart_motion.distance_at_frame(
+    track, int(round(hou.frame())), float(cfg["constants"]["fps"])
+)
+
+geo.clear()
+a_cd = geo.addAttrib(hou.attribType.Point, "Cd", (0.0, 0.0, 0.0))
+a_material = geo.addAttrib(hou.attribType.Prim, "shop_materialpath", "")
 
 
 def add_polyline(coords, color):
@@ -44,22 +52,11 @@ def add_polyline(coords, color):
     line.setAttribValue(a_material, "/obj/materials/graph")
 
 
-samples = []
-for point in sorted(track.points(), key=lambda p: p.attribValue("dist")):
-    samples.append((point.attribValue("dist"), point.attribValue("speed") * scale, 0.0))
-
-length = track.floatAttribValue("L")
 add_polyline(samples, (0.2, 0.8, 1.0))
-add_polyline([(0.0, 0.0, 0.0), (length, 0.0, 0.0)], (0.35, 0.35, 0.35))
-add_polyline([(0.0, 0.0, 0.0), (0.0, max(s[1] for s in samples) * 1.1, 0.0)], (0.35, 0.35, 0.35))
-
+add_polyline([(0.0, 0.0, 0.0), (length, 0.0, 0.0)], (0.7, 0.7, 0.7))
+add_polyline([(0.0, 0.0, 0.0), (0.0, y_max, 0.0)], (0.7, 0.7, 0.7))
 for value in [i * tick for i in range(1, int(length / tick) + 1)]:
-    add_polyline([(value, -0.5, 0.0), (value, 0.5, 0.0)], (0.35, 0.35, 0.35))
-
-y_max = max(s[1] for s in samples) * 1.1
-marker_dist = cart_motion.distance_at_frame(
-    track, int(round(hou.frame())), float(cfg["constants"]["fps"])
-)
+    add_polyline([(value, -1.0, 0.0), (value, 1.0, 0.0)], (0.7, 0.7, 0.7))
 add_polyline([(marker_dist, 0.0, 0.0), (marker_dist, y_max, 0.0)], (1.0, 0.55, 0.1))
 
 geo.addAttrib(hou.attribType.Global, "marker_dist", marker_dist)

@@ -21,9 +21,17 @@ def material_attrib(geo):
     return attrib or geo.addAttrib(hou.attribType.Prim, "shop_materialpath", "")
 
 
-def add_point(geo, position):
+def color_attrib(geo):
+    attrib = geo.findPointAttrib("Cd")
+    return attrib or geo.addAttrib(hou.attribType.Point, "Cd", (1.0, 1.0, 1.0))
+
+
+def add_point(geo, position, color=None, a_color=None):
     point = geo.createPoint()
     point.setPosition(position)
+    if color is not None:
+        attrib = a_color or color_attrib(geo)
+        point.setAttribValue(attrib, color)
     return point
 
 
@@ -37,7 +45,8 @@ def add_poly(geo, points, material, attrib):
     return poly
 
 
-def add_box(geo, center, tangent, up, side, length, width, height, material, attrib):
+def add_box(geo, center, tangent, up, side, length, width, height,
+            material, attrib, color=None, a_color=None):
     """Axis-aligned box expressed in the (tangent, side, up) frame."""
     corners = []
     for forward, lateral, vertical in (
@@ -50,25 +59,22 @@ def add_box(geo, center, tangent, up, side, length, width, height, material, att
             + side * (lateral * width * 0.5)
             + up * (vertical * height * 0.5)
         )
-        corners.append(add_point(geo, position))
+        corners.append(add_point(geo, position, color, a_color))
     for face in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4),
                  (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
         add_poly(geo, [corners[i] for i in face], material, attrib)
 
 
-def add_cylinder(geo, center, axis, u, v, radius, half_length, material, attrib, segments=8):
+def add_cylinder(geo, center, axis, u, v, radius, half_length,
+                 material, attrib, color=None, a_color=None, segments=8):
     rings = []
     for sign in (-1, 1):
         ring = []
         base = center + axis * (sign * half_length)
         for k in range(segments):
             angle = 2.0 * math.pi * k / segments
-            position = (
-                base
-                + u * (math.cos(angle) * radius)
-                + v * (math.sin(angle) * radius)
-            )
-            ring.append(add_point(geo, position))
+            position = base + u * (math.cos(angle) * radius) + v * (math.sin(angle) * radius)
+            ring.append(add_point(geo, position, color, a_color))
         rings.append(ring)
     for k in range(segments):
         k2 = (k + 1) % segments
@@ -77,14 +83,45 @@ def add_cylinder(geo, center, axis, u, v, radius, half_length, material, attrib,
     add_poly(geo, rings[1], material, attrib)
 
 
-def add_tube_path(geo, centers, tangents, ups, sides, radius, material, attrib, segments=6):
+def add_cone(geo, base_center, axis, u, v, radius, height,
+             material, attrib, color=None, a_color=None, segments=8):
+    base = []
+    for k in range(segments):
+        angle = 2.0 * math.pi * k / segments
+        position = base_center + u * (math.cos(angle) * radius) + v * (math.sin(angle) * radius)
+        base.append(add_point(geo, position, color, a_color))
+    apex = add_point(geo, base_center + axis * height, color, a_color)
+    for k in range(segments):
+        k2 = (k + 1) % segments
+        add_poly(geo, [base[k], base[k2], apex], material, attrib)
+
+
+def add_beam(geo, start, end, radius, material, attrib,
+             color=None, a_color=None, segments=6):
+    """A round beam between two points, used for lattice cross-bracing."""
+    delta = end - start
+    length = delta.length()
+    if length < 1.0e-6:
+        return
+    axis = delta / length
+    reference = hou.Vector3(0.0, 1.0, 0.0)
+    if abs(axis.dot(reference)) > 0.95:
+        reference = hou.Vector3(1.0, 0.0, 0.0)
+    u = unit(reference - axis * axis.dot(reference))
+    v = unit(axis.cross(u))
+    add_cylinder(geo, start + axis * (length * 0.5), axis, u, v, radius,
+                 length * 0.5, material, attrib, color, a_color, segments)
+
+
+def add_tube_path(geo, centers, tangents, ups, sides, radius, material, attrib,
+                  color=None, a_color=None, segments=6):
     previous = None
     for center, tangent, up, side in zip(centers, tangents, ups, sides):
         ring = []
         for k in range(segments):
             angle = 2.0 * math.pi * k / segments
             position = center + side * (math.cos(angle) * radius) + up * (math.sin(angle) * radius)
-            ring.append(add_point(geo, position))
+            ring.append(add_point(geo, position, color, a_color))
         if previous is not None:
             for k in range(segments):
                 k2 = (k + 1) % segments
