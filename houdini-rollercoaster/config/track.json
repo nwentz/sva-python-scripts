@@ -1,0 +1,75 @@
+{
+  "constants": {
+    "g": 9.81,
+    "v0": 2.0,
+    "h0": 18.0,
+    "friction": 0.12,
+    "bank_limit_deg": 60.0,
+    "fps": 24.0
+  },
+  "control_point_spacing": 2.5,
+  "spline_subdivisions": 6,
+  "resample": {
+    "length": 0.35
+  },
+  "graph": {
+    "speed_scale": 5.0,
+    "axis_tick": 25.0,
+    "position": [-45.0, 5.0, 30.0],
+    "scale": 0.6
+  },
+  "geometry": {
+    "rail_gauge": 1.4,
+    "rail_height": 0.2,
+    "rail_radius": 0.25,
+    "rail_segments": 8,
+    "tie_spacing": 1.1,
+    "tie_width": 2.2,
+    "tie_depth": 0.35,
+    "tie_thickness": 0.25,
+    "cart_length": 3.5,
+    "cart_width": 1.6,
+    "cart_height": 1.1,
+    "cart_floor_offset": 0.18,
+    "cart_roof_height": 0.35,
+    "wheel_radius": 0.28,
+    "wheel_half_width": 0.1
+  },
+  "render": {
+    "fps": 24.0,
+    "resolution": [1280, 720],
+    "samples": 1,
+    "output_dir": "render"
+  },
+  "route": [
+    {
+      "kind": "straight",
+      "length": 50.0,
+      "heights": [[0.0, 18.0], [0.15, 17.2], [0.35, 9.0], [0.55, 4.0], [0.8, 5.2], [1.0, 4.0]]
+    },
+    {
+      "kind": "turn",
+      "radius": 18.0,
+      "degrees": 90.0,
+      "direction": "left",
+      "heights": [[0.0, 4.0], [0.5, 4.5], [1.0, 5.0]]
+    },
+    {
+      "kind": "straight",
+      "length": 45.0,
+      "heights": [[0.0, 5.0], [0.3, 11.5], [0.5, 12.0], [0.72, 8.0], [1.0, 5.5]]
+    },
+    {
+      "kind": "turn",
+      "radius": 16.0,
+      "degrees": 90.0,
+      "direction": "right",
+      "heights": [[0.0, 5.5], [0.5, 6.0], [1.0, 6.5]]
+    },
+    {
+      "kind": "straight",
+      "length": 55.0,
+      "heights": [[0.0, 6.5], [0.25, 8.0], [0.45, 7.5], [0.7, 5.0], [1.0, 3.0]]
+    }
+  ]
+}
