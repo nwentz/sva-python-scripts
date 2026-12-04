@@ -2,7 +2,9 @@
 
 Input 0 is the validated track. Output is a polyline (x = distance in metres,
 y = speed * scale), axes, and an orange marker driven by the cart motion model.
-The input centreline is discarded so only the graph is drawn.
+The plot sits on a dark panel with a bright border so it reads as a self-contained
+inset and never blends into the coaster behind it. The input centreline is
+discarded so only the graph is drawn.
 """
 
 import os
@@ -38,6 +40,21 @@ a_cd = geo.addAttrib(hou.attribType.Point, "Cd", (0.0, 0.0, 0.0))
 a_material = geo.addAttrib(hou.attribType.Prim, "shop_materialpath", "")
 
 
+def add_quad(coords, color, z, material):
+    """A filled panel behind the graph (local Z points toward the camera)."""
+    points = []
+    for x, y in coords:
+        point = geo.createPoint()
+        point.setPosition((x, y, z))
+        point.setAttribValue(a_cd, color)
+        points.append(point)
+    face = geo.createPolygon()
+    face.setIsClosed(True)
+    for point in points:
+        face.addVertex(point)
+    face.setAttribValue(a_material, material)
+
+
 def add_polyline(coords, color):
     points = []
     for xyz in coords:
@@ -52,6 +69,16 @@ def add_polyline(coords, color):
     line.setAttribValue(a_material, "/obj/materials/graph")
 
 
+# Inset panel: padding around the plot, a dark fill and a thin light frame.
+pad_x = length * 0.035
+pad_y = y_max * 0.14
+x0, x1 = -pad_x, length + pad_x
+y0, y1 = -pad_y, y_max + pad_y
+add_quad([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
+         (0.035, 0.075, 0.13), -0.08, "/obj/materials/graph_panel")
+add_polyline([(x0, y0, 0.02), (x1, y0, 0.02), (x1, y1, 0.02),
+              (x0, y1, 0.02), (x0, y0, 0.02)], (0.45, 0.72, 0.92))
+
 add_polyline(samples, (0.2, 0.8, 1.0))
 add_polyline([(0.0, 0.0, 0.0), (length, 0.0, 0.0)], (0.7, 0.7, 0.7))
 add_polyline([(0.0, 0.0, 0.0), (0.0, y_max, 0.0)], (0.7, 0.7, 0.7))
@@ -64,3 +91,7 @@ geo.addAttrib(hou.attribType.Global, "speed_scale", scale)
 geo.addAttrib(hou.attribType.Global, "sample_count", len(samples))
 geo.addAttrib(hou.attribType.Global, "x_units", "metres along track")
 geo.addAttrib(hou.attribType.Global, "y_units", "m/s * speed_scale")
+geo.addAttrib(hou.attribType.Global, "panel_x0", x0)
+geo.addAttrib(hou.attribType.Global, "panel_x1", x1)
+geo.addAttrib(hou.attribType.Global, "panel_y0", y0)
+geo.addAttrib(hou.attribType.Global, "panel_y1", y1)

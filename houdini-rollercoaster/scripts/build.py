@@ -111,6 +111,7 @@ make_material("wheel", (1.0, 1.0, 1.0), 0.55, 0.3, emit=1.0, point_color=True)
 make_material("tree", (1.0, 1.0, 1.0), 0.9, emit=1.0, point_color=True)
 make_material("ground", (0.07, 0.11, 0.07), 0.95, emit=0.05)
 make_material("graph", (1.0, 1.0, 1.0), 0.5, emit=1.0, point_color=True)
+make_material("graph_panel", (0.04, 0.09, 0.15), 0.9, emit=0.7)
 
 # --- Centreline: control points -> spline -> resample -> speed -> frames -> validation
 track = obj.createNode("geo", "track")
@@ -211,8 +212,8 @@ finish(cart, cart_out)
 ground = obj.createNode("geo", "ground")
 ground.setPosition((-4.0, 10.0))
 grid = ground.createNode("grid", "grid")
-grid.parm("sizex").set(500.0)
-grid.parm("sizey").set(500.0)
+grid.parm("sizex").set(320.0)
+grid.parm("sizey").set(320.0)
 grid.parm("rows").set(50)
 grid.parm("cols").set(50)
 ground_mat = ground.createNode("python", "material")
@@ -274,56 +275,104 @@ center_y = (min_y + max_y) * 0.5
 center_z = (min_z + max_z) * 0.5
 span = max(max_x - min_x, max_z - min_z, (max_y - min_y) * 1.3)
 
+# --- Frame the ride, not the whole field of trees.
+# A low three-quarter view keeps the coaster large and leaves sky for clouds.
+resolution = cfg["render"]["resolution"]
+width, height = int(resolution[0]), int(resolution[1])
+focal = 38.0
+aperture = 36.0
+world_up = hou.Vector3(0.0, 1.0, 0.0)
+horizontal = hou.Vector3(-0.45, 0.0, -0.95).normalized()
+forward = -(horizontal + world_up * 0.55)
+forward = forward.normalized()
+view_right = forward.cross(world_up).normalized()
+view_up = view_right.cross(forward).normalized()
+
+# Perspective fit: find the camera distance that keeps every track point
+# inside the usable frame. The plot gets the bottom 20% of the frame.
+tan_h = (aperture * 0.5) / focal
+tan_v = ((aperture * height / width) * 0.5) / focal
+# Deliberately overscan: the track runs past both edges of the frame so the
+# train arrives from off-screen instead of materialising inside the shot.
+fit_h = tan_h / 0.78
+fit_v = tan_v * 0.95
+ride_center = hou.Vector3(center_x, center_y, center_z)
+projected = []
+for point in positions:
+    rel = point - ride_center
+    projected.append((rel.dot(view_right), rel.dot(view_up), rel.dot(forward)))
+# Leave room for the three-car train and the rail structure, which extend
+# past the centreline samples used for the fit.
+u0 = min(u for u, v, d in projected) - 4.0
+u1 = max(u for u, v, d in projected) + 4.0
+v0 = min(v for u, v, d in projected) - 2.0
+v1 = max(v for u, v, d in projected) + 2.0
+u_mid = (u0 + u1) * 0.5
+v_mid = (v0 + v1) * 0.5
+distance = span * 0.3  # minimum stand-off
+for u, v, depth in projected:
+    distance = max(distance,
+                   abs(u - u_mid) / fit_h - depth,
+                   abs(v - v_mid) / fit_v - depth)
+
+visible_height = 2.0 * distance * tan_v
+# Centre the projected ride in the upper 80% of the frame; the bottom strip
+# is reserved for the graph inset.
+aim = ride_center + view_right * u_mid + view_up * (v_mid - visible_height * 0.04)
+
 target = obj.createNode("null", "cam_target")
-target.parm("tx").set(center_x)
-target.parm("ty").set(center_y)
-target.parm("tz").set(center_z)
+target.parm("tx").set(aim.x())
+target.parm("ty").set(aim.y())
+target.parm("tz").set(aim.z())
 
 camera = obj.createNode("cam", "camera")
 camera.setPosition((-1.0, 10.0))
-resolution = cfg["render"]["resolution"]
-width, height = int(resolution[0]), int(resolution[1])
 camera.parm("resx").set(width)
 camera.parm("resy").set(height)
-focal = 38.0
 camera.parm("focal").set(focal)
-camera.parm("tx").set(center_x - span * 0.45)
-camera.parm("ty").set(center_y + span * 0.55)
-camera.parm("tz").set(min_z - span * 0.95)
-camera.setWorldTransform(camera.buildLookatRotation(target, hou.Vector3(0.0, 1.0, 0.0)))
-label(camera, "Wide shot of the ride; graph is pinned to the bottom")
+cam_pos = aim - forward * distance
+camera.parm("tx").set(cam_pos.x())
+camera.parm("ty").set(cam_pos.y())
+camera.parm("tz").set(cam_pos.z())
+camera.setWorldTransform(camera.buildLookatRotation(target, world_up))
+label(camera, "Low three-quarter shot; ride fills the frame, graph docked bottom-right")
 
-# --- Pin the speed graph to a strip along the bottom of the camera frame.
-cam_pos = hou.Vector3(
-    camera.parm("tx").eval(), camera.parm("ty").eval(), camera.parm("tz").eval()
-)
-target_pos = hou.Vector3(
-    target.parm("tx").eval(), target.parm("ty").eval(), target.parm("tz").eval()
-)
-direction = target_pos - cam_pos
-direction = direction / direction.length()
+# --- Dock the boxed speed graph in the lower-right of the camera frame.
 rows = camera.worldTransform().asTupleOfTuples()
-cam_right = hou.Vector3(rows[0][0], rows[0][1], rows[0][2])
-cam_up = hou.Vector3(rows[1][0], rows[1][1], rows[1][2])
-distance = span * 0.55
-cam_back = hou.Vector3(rows[2][0], rows[2][1], rows[2][2])
-visible_height = 2.0 * distance * ((36.0 * height / width) / (2.0 * focal))
+screen_right = hou.Vector3(rows[0][0], rows[0][1], rows[0][2])
+screen_up = hou.Vector3(rows[1][0], rows[1][1], rows[1][2])
+screen_back = hou.Vector3(rows[2][0], rows[2][1], rows[2][2])
+graph_distance = distance * 0.25  # in front of the scenery, still screen-locked
+visible_height = 2.0 * graph_distance * tan_v
 visible_width = visible_height * width / height
-graph_points = [hou.Vector3(p.position()) for p in plot.geometry().points()]
-local_width = max(p.x() for p in graph_points)
-local_height = max(p.y() for p in graph_points)
-graph_scale = (visible_width * 0.40) / local_width
+
+# The panel bounds are written by speed_graph.py, so the whole box is fitted.
+plot_geo = plot.geometry()
+gx0 = plot_geo.floatAttribValue("panel_x0")
+gx1 = plot_geo.floatAttribValue("panel_x1")
+gy0 = plot_geo.floatAttribValue("panel_y0")
+gy1 = plot_geo.floatAttribValue("panel_y1")
+local_width = gx1 - gx0
+local_height = gy1 - gy0
+graph_scale = min((visible_width * 0.32) / local_width,
+                  (visible_height * 0.13) / local_height)
 graph_width = local_width * graph_scale
 graph_height = local_height * graph_scale
-center = cam_pos + direction * distance - cam_up * (visible_height * 0.37)
-origin = center - cam_right * (graph_width * 0.5) - cam_up * (graph_height * 0.5)
+panel_center = (
+    cam_pos + forward * graph_distance
+    + screen_right * (visible_width * 0.47 - graph_width * 0.5)
+    - screen_up * (visible_height * 0.47 - graph_height * 0.5)
+)
+origin = (panel_center
+          - screen_right * ((gx0 + gx1) * 0.5 * graph_scale)
+          - screen_up * ((gy0 + gy1) * 0.5 * graph_scale))
 
 # Build the transform from the camera basis directly: local X = screen right,
 # local Y = screen up, local Z = toward the camera.
 graph_matrix = hou.Matrix4((
-    (cam_right.x() * graph_scale, cam_right.y() * graph_scale, cam_right.z() * graph_scale, 0.0),
-    (cam_up.x() * graph_scale, cam_up.y() * graph_scale, cam_up.z() * graph_scale, 0.0),
-    (cam_back.x(), cam_back.y(), cam_back.z(), 0.0),
+    (screen_right.x() * graph_scale, screen_right.y() * graph_scale, screen_right.z() * graph_scale, 0.0),
+    (screen_up.x() * graph_scale, screen_up.y() * graph_scale, screen_up.z() * graph_scale, 0.0),
+    (screen_back.x(), screen_back.y(), screen_back.z(), 0.0),
     (origin.x(), origin.y(), origin.z(), 1.0),
 ))
 graph.setWorldTransform(graph_matrix)

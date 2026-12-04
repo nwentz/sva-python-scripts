@@ -1,9 +1,10 @@
 """SOP: control points -> smooth centerline spline.
 
-Turns are described by radius + signed angle, hills by height, so editing the
-track is a data change in config/track.json. The route is sampled into control
-points, then a uniform Catmull-Rom spline is built through them. The downstream
-Resample SOP enforces even arc-length spacing.
+Turns are described by radius + signed angle and vertical loops by a radius,
+so editing the track is a data change in config/track.json. The route is sampled
+into control points, then a uniform Catmull-Rom spline is built through them.
+The downstream Resample SOP enforces even arc-length spacing. Loop points carry
+an `in_loop` flag so scenery such as support towers can skip them.
 """
 
 import math
@@ -59,12 +60,13 @@ def catmull_rom(p0, p1, p2, p3, t):
 # Walk the route, emitting control points. x/z are horizontal, y is height.
 control = []
 radii = []
+loop_flags = []
 x = z = 0.0
 heading = 0.0
 for segment in cfg["route"]:
     kind = segment["kind"]
-    knots = segment["heights"]
     if kind == "straight":
+        knots = segment["heights"]
         length = float(segment["length"])
         count = max(2, int(math.ceil(length / spacing)))
         dx, dz = math.cos(heading), math.sin(heading)
@@ -72,9 +74,11 @@ for segment in cfg["route"]:
             t = i / float(count)
             control.append((x + dx * length * t, height_at(knots, t), z + dz * length * t))
             radii.append(0.0)
+            loop_flags.append(0.0)
         x += dx * length
         z += dz * length
     elif kind == "turn":
+        knots = segment["heights"]
         radius = float(segment["radius"])
         sweep = math.radians(float(segment["degrees"]))
         sign = 1.0 if segment["direction"] == "left" else -1.0
@@ -89,15 +93,38 @@ for segment in cfg["route"]:
             rx, _, rz = rotate_y((ox, 0.0, oz), sign * sweep * t)
             control.append((cx + rx, height_at(knots, t), cz + rz))
             radii.append(sign * radius)
+            loop_flags.append(0.0)
         rx, _, rz = rotate_y((ox, 0.0, oz), sign * sweep)
         x, z = cx + rx, cz + rz
-        heading += sign * sweep
+        # rotate_y(+angle) maps +X toward -Z, so a left turn *decreases* the
+        # (cos, sin) heading angle. Keeping this in step with the arc avoids a
+        # hairpin at the junction that would flip the transported frame.
+        heading -= sign * sweep
+    elif kind == "loop":
+        # A vertical circle in the current direction of travel. It returns to
+        # the same plan position and heading, but reaches height + 2*radius.
+        radius = float(segment["radius"])
+        bottom = float(segment["height"])
+        arc = 2.0 * math.pi * radius
+        count = max(12, int(math.ceil(arc / spacing)))
+        dx, dz = math.cos(heading), math.sin(heading)
+        for i in range(count):
+            theta = 2.0 * math.pi * i / float(count)
+            control.append((
+                x + dx * radius * math.sin(theta),
+                bottom + radius * (1.0 - math.cos(theta)),
+                z + dz * radius * math.sin(theta),
+            ))
+            radii.append(0.0)
+            loop_flags.append(1.0)
+        # x and z are unchanged after a full circle; heading is unchanged too.
     else:
         raise ValueError("unknown route kind: %s" % kind)
 
 # Smooth spline through the control points (uniform Catmull-Rom).
 smooth = []
 smooth_radii = []
+smooth_loops = []
 for i in range(len(control) - 1):
     p0 = control[max(0, i - 1)]
     p1 = control[i]
@@ -107,17 +134,23 @@ for i in range(len(control) - 1):
         t = j / float(subdiv)
         smooth.append(catmull_rom(p0, p1, p2, p3, t))
         smooth_radii.append(radii[i] + (radii[i + 1] - radii[i]) * t)
+        smooth_loops.append(loop_flags[i] + (loop_flags[i + 1] - loop_flags[i]) * t)
 smooth.append(control[-1])
 smooth_radii.append(radii[-1])
+smooth_loops.append(loop_flags[-1])
 
 a_radius = geo.addAttrib(hou.attribType.Point, "turn_radius", 0.0)
+a_loop = geo.addAttrib(hou.attribType.Point, "in_loop", 0.0)
 poly = geo.createPolygon()
 poly.setIsClosed(False)
-for xyz, radius in zip(smooth, smooth_radii):
+for xyz, radius, flag in zip(smooth, smooth_radii, smooth_loops):
     point = geo.createPoint()
     point.setPosition(xyz)
     point.setAttribValue(a_radius, radius)
+    point.setAttribValue(a_loop, flag)
     poly.addVertex(point)
 
 geo.addAttrib(hou.attribType.Global, "control_point_count", len(control))
+geo.addAttrib(hou.attribType.Global, "loop_count",
+              sum(1 for segment in cfg["route"] if segment["kind"] == "loop"))
 geo.addAttrib(hou.attribType.Global, "spline_point_count", len(smooth))

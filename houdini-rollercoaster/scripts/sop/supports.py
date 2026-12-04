@@ -33,6 +33,7 @@ support_material = "/obj/materials/support"
 
 points = track.points()
 distances = [p.attribValue("dist") for p in points]
+has_loop_flag = track.findPointAttrib("in_loop") is not None
 length = track.floatAttribValue("L")
 spacing = length / float(count)
 
@@ -51,7 +52,10 @@ for i in range(count):
     side = fg.v3(point.attribValue("side"))
     tangent = fg.v3(point.attribValue("tangent"))
     top_y = position.y() - rail_height
-    if top_y < 1.0:
+    up_y = point.attribValue("up")[1]
+    in_loop = has_loop_flag and point.attribValue("in_loop") > 0.5
+    if top_y < 1.0 or in_loop or up_y < 0.35:
+        # Towers would run through the loop or lean over upside-down track.
         previous = None
         continue
 
