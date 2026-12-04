@@ -29,6 +29,3 @@ def load():
     with open(config_path(), "r", encoding="utf-8") as handle:
         return json.load(handle)
 
-
-def path(path_from_root):
-    return os.path.join(project_root(), path_from_root).replace("\\", "/")

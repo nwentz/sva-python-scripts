@@ -24,7 +24,6 @@ material = fg.material_attrib(geo)
 a_color = fg.color_attrib(geo)
 points = track.points()
 distances = [p.attribValue("dist") for p in points]
-speeds = [p.attribValue("speed") for p in points]
 
 body_color = tuple(geometry["cart_color"])
 seat_color = tuple(geometry["cart_seat_color"])

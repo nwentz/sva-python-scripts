@@ -113,10 +113,10 @@ def add_beam(geo, start, end, radius, material, attrib,
                  length * 0.5, material, attrib, color, a_color, segments)
 
 
-def add_tube_path(geo, centers, tangents, ups, sides, radius, material, attrib,
+def add_tube_path(geo, centers, ups, sides, radius, material, attrib,
                   color=None, a_color=None, segments=6):
     previous = None
-    for center, tangent, up, side in zip(centers, tangents, ups, sides):
+    for center, up, side in zip(centers, ups, sides):
         ring = []
         for k in range(segments):
             angle = 2.0 * math.pi * k / segments

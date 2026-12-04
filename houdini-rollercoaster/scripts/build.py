@@ -154,12 +154,6 @@ graph_out = graph.createNode("output", "OUT")
 graph_out.setInput(0, plot)
 graph_out.setPosition((6.0, 0.0))
 finish(graph, graph_out)
-graph_pos = cfg["graph"]["position"]
-graph_scale = float(cfg["graph"].get("scale", 0.6))
-for axis, value in zip(("tx", "ty", "tz"), graph_pos):
-    graph.parm(axis).set(float(value))
-for axis in ("sx", "sy", "sz"):
-    graph.parm(axis).set(graph_scale)
 
 # --- Rails and ties: swept along exactly the frames above.
 rails = obj.createNode("geo", "rails")
@@ -239,25 +233,6 @@ scenery_out = scenery.createNode("output", "OUT")
 scenery_out.setInput(0, scenery_sop)
 scenery_out.setPosition((6.0, 0.0))
 finish(scenery, scenery_out)
-
-# --- Dark backdrop (kept for reference; the sky image handles the background).
-backdrop = obj.createNode("geo", "backdrop")
-backdrop.setPosition((-4.0, 12.0))
-backdrop_grid = backdrop.createNode("grid", "grid")
-backdrop_grid.parm("sizex").set(1500.0)
-backdrop_grid.parm("sizey").set(1500.0)
-backdrop_mat = backdrop.createNode("python", "material")
-backdrop_mat.parm("python").set(
-    'geo = hou.pwd().geometry()\n'
-    'a = geo.addAttrib(hou.attribType.Prim, "shop_materialpath", "")\n'
-    'for prim in geo.prims():\n'
-    '    prim.setAttribValue(a, "/obj/materials/backdrop")\n'
-)
-backdrop_mat.setInput(0, backdrop_grid)
-backdrop_out = backdrop.createNode("output", "OUT")
-backdrop_out.setInput(0, backdrop_mat)
-finish(backdrop, backdrop_out)
-backdrop.setGenericFlag(hou.nodeFlag.Display, False)  # occludes the scene; sky stays default
 
 # --- Cook the track and graph; the camera frames the ride, not the graph.
 for node in (control, resample, speed, frames, validation, graph_source, plot):
@@ -425,7 +400,7 @@ camera.parm("vm_background").set(sky_image)
 
 for node in (rails_source, rails_sop, ties_source, ties_sop,
              supports_source, supports_sop, cart_source, cart_sop,
-             scenery_source, scenery_sop, ground_mat, backdrop_mat):
+             scenery_source, scenery_sop, ground_mat):
     cook(node)
 
 duration = cart_motion.total_time(validation.geometry())

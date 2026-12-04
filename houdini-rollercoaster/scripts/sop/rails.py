@@ -26,16 +26,15 @@ a_color = fg.color_attrib(geo)
 rail_material = "/obj/materials/rail"
 
 for sign in (-1.0, 1.0):
-    centers, tangents, ups, sides = [], [], [], []
+    centers, ups, sides = [], [], []
     for point in track.points():
         position = fg.v3(point.position())
         up = fg.v3(point.attribValue("up"))
         side = fg.v3(point.attribValue("side"))
         centers.append(position + side * (sign * gauge * 0.5) + up * height)
-        tangents.append(fg.v3(point.attribValue("tangent")))
         ups.append(up)
         sides.append(side)
-    fg.add_tube_path(geo, centers, tangents, ups, sides, radius,
+    fg.add_tube_path(geo, centers, ups, sides, radius,
                      rail_material, material, color, a_color, segments)
 
 geo.addAttrib(hou.attribType.Global, "rail_count", 2)

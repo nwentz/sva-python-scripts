@@ -14,9 +14,7 @@
   },
   "graph": {
     "speed_scale": 5.0,
-    "axis_tick": 25.0,
-    "position": [-45.0, 5.0, 30.0],
-    "scale": 0.6
+    "axis_tick": 25.0
   },
   "geometry": {
     "rail_gauge": 1.4,
@@ -33,10 +31,8 @@
     "cart_width": 1.6,
     "cart_height": 0.95,
     "cart_floor_offset": 0.18,
-    "cart_roof_height": 0.35,
     "wheel_radius": 0.28,
     "wheel_half_width": 0.1,
-    "support_spacing": 7.0,
     "support_leg_offset": 1.4,
     "support_leg_width": 0.45,
     "support_brace_radius": 0.16,
