@@ -53,9 +53,10 @@ def finish(obj_node, out_node):
 def cook(node):
     try:
         node.cook(force=True)
-    except Exception:
+    except Exception as exc:
         for error in node.errors():
-            print("COOK ERROR", node.path(), error)
+            print("COOK ERROR", node.path(), repr(error))
+        print("COOK EXC", node.path(), repr(exc))
         raise
 
 
@@ -127,7 +128,8 @@ make_photo_material("cart", (1.0, 1.0, 1.0), 0.42)
 make_photo_material("cart_roof", (1.0, 1.0, 1.0), 0.55)
 make_photo_material("wheel", (1.0, 1.0, 1.0), 0.60)
 make_photo_material("tree", (1.0, 1.0, 1.0), 0.92)
-make_photo_material("ground", (0.10, 0.17, 0.06), 0.98)
+make_photo_material("groundcover", (1.0, 1.0, 1.0), 0.95)
+make_photo_material("ground", (0.22, 0.34, 0.16), 0.98)
 make_material("graph", (1.0, 1.0, 1.0), 0.5, emit=1.0, point_color=True)
 make_material("graph_panel", (0.04, 0.09, 0.15), 0.9, emit=0.7)
 
@@ -233,17 +235,149 @@ ground_out = ground.createNode("output", "OUT")
 ground_out.setInput(0, ground_sop)
 finish(ground, ground_out)
 
-# --- Dense broadleaf forest.
-scenery = obj.createNode("geo", "scenery")
-scenery.setPosition((-4.0, 11.0))
-label(scenery, "Broadleaf forest around the ride")
-scenery_source = merge_into(scenery, "track_source", "/obj/track/OUT", (0.0, 0.0), "Avoid the track")
-scenery_sop = python_sop(scenery, "build_scenery", "scenery.py", (3.0, 0.0),
-                         "Trunks and layered broadleaf crowns", scenery_source)
-scenery_out = scenery.createNode("output", "OUT")
-scenery_out.setInput(0, scenery_sop)
-scenery_out.setPosition((6.0, 0.0))
-finish(scenery, scenery_out)
+# --- Labs Biome: a real ecosystem driven by climate, soil and competition.
+# This follows the SideFX Labs Biome toolset documented at sidefx.com/docs,
+# using Biome Attributes to Terrain, Biome Attributes Evolve, a chain of
+# Biome Plant Define SOPs and Biome Plant Scatter.  The scatter points are
+# filtered by species and the plants are instanced with Copy to Points.
+biome = obj.createNode("geo", "biome")
+biome.setPosition((-4.0, 11.0))
+label(biome, "Labs Biome: climate-driven trees, shrubs and ferns")
+
+hf = biome.createNode("heightfield", "terrain_hf")
+hf.setPosition((0.0, 1.0))
+hf.parm("sizex").set(float(cfg["geometry"]["terrain_size"]))
+hf.parm("sizey").set(float(cfg["geometry"]["terrain_size"]))
+hf.parm("gridspacing").set(2.0)
+label(hf, "Heightfield matching the polygon terrain")
+
+HEIGHT_VEX = """
+float h = 2.2 * (sin(@P.x*0.018+0.4)*cos(@P.z*0.015-0.28)
+              + 0.5*sin(@P.x*0.0378+@P.z*0.0195+0.8));
+h += 1.1 * (sin(@P.x*0.052+1.7)*cos(@P.z*0.041-1.19)
+          + 0.5*sin(@P.x*0.109+@P.z*0.053+3.4));
+h += 0.35*sin(@P.x*0.16+@P.z*0.11);
+h += 0.12*sin(@P.x*0.41-@P.z*0.37);
+float far = max(0.0, -@P.z-25.0)/140.0;
+h += 9.0*far*far;
+@height = h;
+"""
+set_height = biome.createNode("volumewrangle", "set_height")
+set_height.setPosition((3.0, 1.0))
+set_height.setInput(0, hf)
+set_height.parm("snippet").set(HEIGHT_VEX)
+label(set_height, "Same rolling hills as terrain.py, in VEX")
+
+attrs = biome.createNode("labs::biome_attributes_to_terrain::1.1", "biome_attributes")
+attrs.setPosition((6.0, 1.0))
+attrs.setInput(0, set_height)
+attrs.parm("temperature").set(12.0)
+attrs.parm("precipitation").set(1300.0)
+attrs.parm("soil").set(1.0)
+label(attrs, "Base temperate climate: 12 C, 1300 mm rain")
+
+evolve = biome.createNode("labs::biome_attributes_evolve::1.1", "biome_evolve")
+evolve.setPosition((9.0, 1.0))
+evolve.setInput(0, attrs)
+evolve.parm("evolvetemp").set(1)
+evolve.parm("lapserate").set(5.5)
+evolve.parm("removebynoise").set(1)
+evolve.parm("basesoil").set(0.8)
+evolve.parm("intensity").set(0.4)
+evolve.parm("elementsize").set(60.0)
+label(evolve, "Elevation lapse rate, rain shadow and soil variation")
+
+def plant_define(name, node_name, position, temp, prec, density, kind, source=None):
+    node = biome.createNode("labs::biome_plant_define::1.3", node_name)
+    node.setPosition(position)
+    if source is not None:
+        node.setInput(0, source)
+    node.parm("plantname").set(name)
+    node.parm("templower").set(temp[0])
+    node.parm("temppref").set(temp[1])
+    node.parm("tempupper").set(temp[2])
+    node.parm("preclower").set(prec[0])
+    node.parm("precpref").set(prec[1])
+    node.parm("precupper").set(prec[2])
+    node.parm("densitymax").set(density)
+    node.parm("type").set(kind)
+    return node
+
+trees_def = plant_define("BroadleafTree", "define_tree", (0.0, -2.0),
+                         (2.0, 12.0, 22.0), (700.0, 1300.0, 2200.0), 0.04, 0)
+shrubs_def = plant_define("Shrub", "define_shrub", (3.0, -2.0),
+                          (0.0, 10.0, 26.0), (600.0, 1200.0, 2400.0), 0.45, 1, trees_def)
+ferns_def = plant_define("Fern", "define_fern", (6.0, -2.0),
+                         (0.0, 9.0, 24.0), (800.0, 1500.0, 2600.0), 1.20, 1, shrubs_def)
+label(ferns_def, "Species library: tree, shrub and fern")
+
+bio_scatter = biome.createNode("labs::biome_plant_scatter::1.0", "biome_scatter")
+bio_scatter.setPosition((9.0, -2.0))
+bio_scatter.setInput(0, ferns_def)
+bio_scatter.setInput(1, evolve)
+bio_scatter.parm("mode").set(0)
+bio_scatter.parm("spacing").set(8.0)
+bio_scatter.parm("densitymultiplier").set(0.18)
+bio_scatter.parm("seed").set(27)
+# No debug spheres for missing variants: drop those points instead.
+bio_scatter.parm("replacewith2").set(0)
+bio_scatter.parm("replacewith").set(0)
+label(bio_scatter, "Viability-driven scatter with species competition")
+
+track_for_biome = merge_into(biome, "track_source", "/obj/track/OUT", (6.0, -4.0),
+                             "Track centreline for plant clearance")
+
+def species_code(filename, species):
+    return sop_code(filename).replace("@@SPECIES@@", species)
+
+# One prototype and one Copy to Points chain per species.
+biome_outputs = []
+for species_index, (species, proto_file) in enumerate((
+        ("BroadleafTree", "biome_tree_prototype.py"),
+        ("Shrub", "biome_shrub_prototype.py"),
+        ("Fern", "groundcover_prototype.py"))):
+    y = -6.0 - species_index * 3.0
+    proto = biome.createNode("python", "proto_%s" % species)
+    proto.setPosition((0.0, y))
+    proto.parm("python").set(sop_code(proto_file))
+    label(proto, "%s prototype" % species)
+
+    filt = biome.createNode("python", "points_%s" % species)
+    filt.setPosition((3.0, y))
+    filt.parm("python").set(species_code("biome_points.py", species))
+    filt.setInput(0, bio_scatter)
+    filt.setInput(1, track_for_biome)
+    label(filt, "Biome %s points, clear of the track" % species)
+
+    copy = biome.createNode("copytopoints", "copy_%s" % species)
+    copy.setPosition((6.0, y))
+    copy.setInput(0, proto)
+    copy.setInput(1, filt)
+    copy.parm("pack").set(0)
+    label(copy, "Instance %s plants" % species)
+
+    biome_outputs.append((species, proto, filt, copy))
+
+biome_merge = biome.createNode("merge", "merge_plants")
+biome_merge.setPosition((10.0, -8.0))
+for i, (_, _, _, copy) in enumerate(biome_outputs):
+    biome_merge.setInput(i, copy)
+biome_out = biome.createNode("output", "OUT")
+biome_out.setInput(0, biome_merge)
+biome_out.setPosition((12.0, -8.0))
+finish(biome, biome_out)
+
+# --- Distant fog-shrouded forest ridges behind the ride.
+ridges = obj.createNode("geo", "ridges")
+ridges.setPosition((-4.0, 13.0))
+label(ridges, "Layered distant ridges for aerial perspective")
+ridges_source = merge_into(ridges, "track_source", "/obj/track/OUT", (0.0, 0.0), "Reference")
+ridges_sop = python_sop(ridges, "build_ridges", "ridges.py", (3.0, 0.0),
+                        "Three hazy forested ridgelines", ridges_source)
+ridges_out = ridges.createNode("output", "OUT")
+ridges_out.setInput(0, ridges_sop)
+ridges_out.setPosition((6.0, 0.0))
+finish(ridges, ridges_out)
 
 # --- Cook the track and graph; the camera frames the ride, not the graph.
 for node in (control, resample, speed, frames, validation, graph_source, plot):
@@ -405,8 +539,8 @@ fill.parm("tx").set(center_x)
 fill.parm("ty").set(span * 0.7)
 fill.parm("tz").set(center_z)
 
-for obj_node in (track, graph, rails, ties, supports, cart, scenery, ground,
-                 sun, sky_light, env, fill):
+for obj_node in (track, graph, rails, ties, supports, cart, ground,
+                 biome, ridges, sun, sky_light, env, fill):
     obj_node.setGenericFlag(hou.nodeFlag.Render, True)
 
 # --- Render node.
@@ -434,22 +568,29 @@ gl_rop.parm("shadows").set(1)
 gl_rop.parm("ambocclusion").set(1)
 gl_rop.parm("aamode").set("aa8")
 gl_rop.parm("uniformfog").set(1)
-gl_rop.parm("fogdensity").set(0.0018)
-gl_rop.parm("fogcolorr").set(0.55)
-gl_rop.parm("fogcolorg").set(0.62)
-gl_rop.parm("fogcolorb").set(0.68)
-gl_rop.parm("fogrange1").set(80.0)
-gl_rop.parm("fogrange2").set(320.0)
+gl_rop.parm("fogdensity").set(0.0028)
+gl_rop.parm("fogcolorr").set(0.62)
+gl_rop.parm("fogcolorg").set(0.72)
+gl_rop.parm("fogcolorb").set(0.78)
+gl_rop.parm("fogrange1").set(60.0)
+gl_rop.parm("fogrange2").set(280.0)
 label(gl_rop, "OpenGL animation, %dx%d" % (resolution[0], resolution[1]))
 
-# Sky gradient: OpenGL uses the ROP background image, Mantra uses the camera's.
+# Sky: OpenGL uses the ROP background image generated from Houdini's Sky Field
+# noise (scripts/make_sky.py).  Mantra uses the physical sky envlight above for
+# lighting; its camera background stays off because it renders white in 22.0.
 gl_rop.parm("bgimage").set(SKY_IMAGE)
-camera.parm("vm_bgenable").set(0)  # the sky card supplies the background
+camera.parm("vm_bgenable").set(0)
 
 for node in (rails_source, rails_sop, ties_source, ties_sop,
              supports_source, supports_sop, cart_source, cart_sop,
-             scenery_source, scenery_sop, ground_source, ground_sop):
+             ground_source, ground_sop, hf, set_height, attrs, evolve,
+             bio_scatter, ridges_sop):
     cook(node)
+for _, proto, filt, copy in biome_outputs:
+    cook(proto)
+    cook(filt)
+    cook(copy)
 
 duration = cart_motion.total_time(validation.geometry())
 fps = float(cfg["constants"]["fps"])
@@ -478,4 +619,5 @@ print("bank violations: %d" % validation.geometry().intAttribValue("over_bank_co
 print("max bank: %.2f deg" % validation.geometry().floatAttribValue("max_bank_deg"))
 print("tie count: %d" % ties_sop.geometry().intAttribValue("tie_count"))
 print("supports: %d" % supports_sop.geometry().intAttribValue("support_count"))
-print("trees: %d" % scenery_sop.geometry().intAttribValue("tree_count"))
+for species, _, filt, _ in biome_outputs:
+    print("%s instances: %d" % (species, filt.geometry().intAttribValue("species_count")))

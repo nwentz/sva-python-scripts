@@ -149,14 +149,46 @@ even at 2 samples, so it is only practical for stills.
 - All validation metrics pass; energy model unchanged.
 - Git history on `A8-Research-Project-2` is clean and pushed.
 
-## 7. Open work / next steps
+## 7. Labs Biome update (current state)
 
-1. Decide how to get the sky into the video: easiest is restoring
-   `gl_rop.parm("bgimage").set(SKY_IMAGE)` in `build.py` and re-rendering.
+The environment is now a genuine ecosystem built with SideFX Labs' Biome
+toolset, not isolated trees scattered on a lawn.
+
+1. **No more floating trees.** Tree placement is no longer done from raw
+   XY coordinates that could fall outside the 250 m terrain. Every plant now
+   comes from scatter points that sit on the surface of a heightfield built
+   from the same `terrain_math.height()` function as the polygon terrain.
+2. **Labs Biome network** in `/obj/biome`:
+   `heightfield -> volumewrangle (terrain height in VEX) ->
+   labs::biome_attributes_to_terrain -> labs::biome_attributes_evolve ->
+   chain of three labs::biome_plant_define (BroadleafTree, Shrub, Fern) ->
+   labs::biome_plant_scatter`.
+   The scatter uses temperature, precipitation and soil viability, species
+   competition and overlap culling (docs: sidefx.com/docs/houdini/nodes/sop/
+   labs--biome_plant_scatter-1.0.html). Debug spheres for missing variants are
+   disabled (`replacewith2=0`, `replacewith=0`).
+3. **Species are filtered and instanced** by `biome_points.py` (which also
+   removes points within 10 m of the track), then copied onto three low-poly
+   prototypes with Copy to Points: a broadleaf tree, a shrub and a flat fern
+   groundcover. Current counts: ~330 trees, ~3500 shrubs, ~6000 ferns.
+4. **Expanded clouds.** `make_sky.py` still uses Houdini Sky Field noise, but
+   with larger element size and lower coverage threshold so the clouds spread
+   across most of the sky.
+5. **Fog ridges** (`ridges.py`) and a brighter forest floor (`terrain.py`)
+   remain in place. OpenGL fog is blue-grey.
+
+Validation still passes: 305.504 m, 874 points, 0 stalls, 21 bank clamps,
+max bank 60 deg, energy error ~1.8e-5. Stills at frames 100, 220 and 340 were
+rendered and reviewed. The full animation has NOT been re-rendered/re-encoded.
+
+## 8. Open work / next steps
+
+1. Re-render all frames and re-encode `rollercoaster.mp4` when the biome is
+   signed off (CONTEXT.md §4.7 has the ffmpeg command).
 2. For photoreal stills, composite `config/sky.png` behind the white Mantra
    background in post instead of relying on camera background parameters.
-3. Improve realism further: denser/broadleaf crowns, terrain colour texture,
-   subsurface/roughness variation, aerial perspective fog.
-4. Re-run `validate.py` and re-encode after any change.
-5. Copy changed files into `C:\Users\nwentz\Documents\sva-python-scripts\houdini-rollercoaster`
-   and commit to `A8-Research-Project-2` when done.
+3. Optional: supply real mesh variants to `biome_plant_define` so the Labs
+   toolset handles instancing directly via `Mesh Path` rather than the
+   separate Copy to Points chains used here.
+4. Copy changed files into `C:\Users\nwentz\Documents\sva-python-scripts\houdini-rollercoaster`
+   and commit to `A8-Research-Project-2`.
