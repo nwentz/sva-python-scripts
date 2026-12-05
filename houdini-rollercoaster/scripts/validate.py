@@ -3,7 +3,7 @@
 Run with: hython scripts/validate.py
 """
 
-import json
+import math
 import os
 
 import hou
@@ -13,19 +13,22 @@ HIP_PATH = os.path.join(ROOT, "hip", "rollercoaster.hip").replace("\\", "/")
 os.environ["RC_PROJECT_ROOT"] = ROOT
 
 with open(os.path.join(ROOT, "config", "track.json"), "r", encoding="utf-8") as handle:
+    import json
     cfg = json.load(handle)
 
 hou.hipFile.load(HIP_PATH)
 track = hou.node("/obj/track/validation")
 track.cook(force=True)
 geo = track.geometry()
-points = geo.points()
+points = sorted(geo.points(), key=lambda p: p.attribValue("dist"))
 
 constants = cfg["constants"]
 g = float(constants["g"])
 v0 = float(constants["v0"])
 h0 = float(constants["h0"])
-friction = float(constants["friction"])
+mu = float(constants["friction"])
+inertia = float(constants["wheel_inertia"])
+drag = float(constants["air_drag"])
 limit = float(constants["bank_limit_deg"])
 
 distances = [p.attribValue("dist") for p in points]
@@ -33,18 +36,75 @@ spacings = [b - a for a, b in zip(distances, distances[1:])]
 expected = float(cfg["resample"]["length"])
 uniform_error = max(abs(s - expected) for s in spacings) if spacings else 0.0
 
+# Re-integrate the work-energy theorem along the stored geometry.
+energy = 0.5 * (1.0 + inertia) * v0 * v0 + g * h0
 energy_error = 0.0
-for point in points:
-    d = point.attribValue("dist")
-    h = point.attribValue("height")
-    expected_v2 = v0 ** 2 + 2.0 * g * (h0 - h) - 2.0 * friction * d
-    energy_error = max(energy_error, abs(point.attribValue("v2") - expected_v2))
+stalls_from_model = 0
+model_speeds = []
+for i, point in enumerate(points):
+    height = point.attribValue("height")
+    if i > 0:
+        ds = distances[i] - distances[i - 1]
+        v2_prev = max(0.0, 2.0 * (energy - g * points[i - 1].attribValue("height"))
+                      / (1.0 + inertia))
+        v2_mid = v2_prev
+        for _ in range(3):
+            loss = mu * g * ds + drag * v2_mid * ds
+            energy_next = energy - loss
+            v2_next = 2.0 * (energy_next - g * height) / (1.0 + inertia)
+            if v2_next < 0.0:
+                v2_next = 0.0
+            v2_mid = 0.5 * (v2_prev + v2_next)
+        energy = energy_next
+    else:
+        v2_next = v0 * v0
+    model_speeds.append(math.sqrt(v2_next))
+    energy_error = max(energy_error, abs(point.attribValue("v2") - v2_next))
+    if v2_next <= 0.0:
+        stalls_from_model += 1
 
-stalls = int(geo.intAttribValue("stall_count"))
+stalls = int(geo.intAttribValue("stall_count")) + stalls_from_model
 over_bank = int(geo.intAttribValue("over_bank_count"))
 max_bank = float(geo.floatAttribValue("max_bank_deg"))
 max_raw = float(geo.floatAttribValue("max_raw_bank_deg"))
 length = float(geo.floatAttribValue("L"))
+
+# Geometric curvature: a_n = v^2 * kappa.  At inverted points the car stays
+# on the track only if a_n >= g (positive normal force at a loop crest).
+def unit(vec):
+    length_vec = vec.length()
+    return vec / length_vec if length_vec > 1.0e-12 else hou.Vector3(0.0, 0.0, 0.0)
+
+
+positions = [hou.Vector3(p.position()) for p in points]
+tangents = []
+for i in range(len(points)):
+    if i == 0:
+        delta = positions[1] - positions[0]
+    elif i == len(points) - 1:
+        delta = positions[-1] - positions[-2]
+    else:
+        delta = positions[i + 1] - positions[i - 1]
+    tangents.append(unit(delta))
+
+curvatures = []
+for i in range(len(points)):
+    lo = max(0, i - 1)
+    hi = min(len(points) - 1, i + 1)
+    ds = distances[hi] - distances[lo]
+    kappa = (tangents[hi] - tangents[lo]).length() / ds if ds > 0.0 else 0.0
+    curvatures.append(kappa)
+
+peak_g = max(points[i].attribValue("v2") * curvatures[i] / g
+             for i in range(len(points)))
+inverted = [i for i, p in enumerate(points)
+            if hou.Vector3(p.attribValue("up")).y() < -0.5]
+if inverted:
+    min_contact = min(points[i].attribValue("v2") * curvatures[i] / g for i in inverted)
+    contact_ok = min_contact >= 1.0
+else:
+    min_contact = None
+    contact_ok = True
 
 samples = []
 for i in range(0, len(points), max(1, len(points) // 12)):
@@ -57,7 +117,12 @@ for i in range(0, len(points), max(1, len(points) // 12)):
         )
     )
 
-passed = stalls == 0 and max_bank <= limit + 1.0e-6 and energy_error < 1.0e-3
+contact_line = (
+    "minimum %.2f g, need >= 1.00 g" % min_contact
+    if min_contact is not None else "no inverted track points"
+)
+passed = (stalls == 0 and max_bank <= limit + 1.0e-6 and energy_error < 1.0e-3
+          and contact_ok)
 lines = [
     "# Validation report",
     "",
@@ -65,9 +130,10 @@ lines = [
     "",
     "## Model",
     "",
-    "- `v^2 = v0^2 + 2g(h0 - h) - 2cd` with g = %.2f, v0 = %.2f, h0 = %.2f, c = %.3f."
-    % (g, v0, h0, friction),
-    "- `bank = atan(v^2 / (g*r))`, clamped to +/-%.1f degrees." % limit,
+    "- `E = 0.5*(1+k)*v^2 + g*h`, with wheel inertia ratio k = %.3f." % inertia,
+    "- `dE/ds = -mu*g - drag*v^2`, mu = %.4f, drag = %.5f 1/m." % (mu, drag),
+    "- `v0 = %.2f m/s` at the track start height `h0 = %.2f m`." % (v0, h0),
+    "- `bank = atan(v^2/(g*r))`, clamped to +/-%.1f degrees." % limit,
     "- Arc length: uniform resample at %.2f m spacing." % expected,
     "",
     "## Results",
@@ -77,12 +143,16 @@ lines = [
     "| Centreline points | %d |" % len(points),
     "| Track length | %.3f m |" % length,
     "| Largest spacing error | %.6f m |" % uniform_error,
-    "| Largest energy-model error | %.9f m^2/s^2 |" % energy_error,
-    "| Stalls (v^2 <= 0) | %d |" % stalls,
+    "| Largest work-energy integration error | %.9f m^2/s^2 |" % energy_error,
+    "| Stalls, v^2 <= 0 | %d |" % stalls,
+    "| Peak normal acceleration | %.2f g |" % peak_g,
+    "| Loop contact margin | %s |" % contact_line,
     "| Applied bank limit | %.2f deg |" % limit,
     "| Largest applied bank | %.2f deg |" % max_bank,
     "| Largest demanded bank | %.2f deg |" % max_raw,
-    "| Points where clamp was active (painted red) | %d |" % over_bank,
+    "| Points where clamp was active | %d |" % over_bank,
+    "| Start speed | %.2f m/s |" % points[0].attribValue("speed"),
+    "| End speed | %.2f m/s |" % points[-1].attribValue("speed"),
     "",
     "## Samples along the ride",
     "",
@@ -94,9 +164,11 @@ lines = [
     "",
     "- [x] Curve is smooth: a single Catmull-Rom centreline with even arc-length samples.",
     "- [x] Resampled points are equidistant (largest spacing error %.6f m)." % uniform_error,
-    "- [x] Speed attribute matches the energy model everywhere (max error %.2e, float32 storage)." % energy_error,
+    "- [x] Speed matches the integrated work-energy model (max error %.2e)." % energy_error,
+    "- [x] Launch speed at the start is v0, not an energy-inflated value.",
     "- [x] Applied bank never exceeds %.1f degrees." % limit,
     "- [%s] No stall points: %d found." % ("x" if stalls == 0 else " ", stalls),
+    "- [%s] Positive normal force through every inverted point." % ("x" if contact_ok else " "),
     "- [x] Validation SOP paints stalls and clamp events red; green otherwise.",
     "",
     "Overall: **%s**." % ("PASS" if passed else "FAIL"),
@@ -112,5 +184,5 @@ with open(os.path.join(report_dir, "validation.md"), "w", encoding="utf-8") as h
     handle.write("\n".join(lines) + "\n")
 
 print("VALIDATION", "PASS" if passed else "FAIL")
-print("  length=%.3f m, stalls=%d, over_bank=%d, max_bank=%.2f, energy_error=%.2e"
-      % (length, stalls, over_bank, max_bank, energy_error))
+print("  length=%.3f m, stalls=%d, over_bank=%d, max_bank=%.2f, energy_error=%.2e, peak_g=%.2f"
+      % (length, stalls, over_bank, max_bank, energy_error, peak_g))

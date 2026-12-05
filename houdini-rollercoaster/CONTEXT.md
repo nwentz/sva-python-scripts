@@ -31,11 +31,13 @@ relative to `$HIP`, which breaks if the file is saved elsewhere.
    horizontal turns and **two vertical loops** (radii 6 m and 5.5 m). Loop
    points carry an `in_loop` attribute so supports can skip them.
 2. `resample` → `speed_model` → `frames` → `validation` as before.
-   Constants: `v0 = 4`, `h0 = 24`, `g = 9.81`, friction `0.12`.
+   Constants: `v0 = 4`, `h0 = 24`, `g = 9.81`, rolling resistance `0.012`,
+   wheel inertia ratio `0.08`, air drag `0.00035`.  `h0` is now the actual
+   start height, so the launch speed is real (no phantom energy).
 3. `rails.py` makes square timber rails; `ties.py` makes wooden cross ties;
    `supports.py` makes dark timber towers with lattice bracing.
 4. `terrain.py` (new) makes a rolling hillside (size 250 m, 110×110).
-5. `scenery.py` places 420 low-poly broadleaf trees on that hillside.
+5. The Labs Biome object scatters trees, shrubs and ferns over that hillside.
 6. `speed_graph.py` draws the speed plot on a dark bordered panel docked in
    the lower-right of the frame.
 7. Camera is a low three-quarter view with deliberate **overscan**
@@ -49,8 +51,8 @@ relative to `$HIP`, which breaks if the file is saved elsewhere.
    **It is NOT used in the current video** — the OpenGL ROP `bgimage` was
    deliberately cleared so the white-background progress render could be seen.
 
-Validation still passes: 305.504 m, 874 points, 0 stalls, 21 bank clamps,
-max bank 60°, energy error ~1.8e-5.
+Validation still passes: 306.822 m, 878 points, 0 stalls, 19 bank clamps,
+max bank 60°, work-energy error ~2e-5, peak 7.07 g, loop contact margin 1.36 g.
 
 ## 4. Problems encountered — do NOT repeat these mistakes
 
@@ -71,7 +73,7 @@ the `up` vector for long stretches (supports were skipped, track inverted).
 `up.y < 0.2` count outside loops should be **0**.
 
 ### 4.3 Merged track reference polluting output
-`object_merge` with `xformtype=0` imports the whole centreline (874-point
+`object_merge` with `xformtype=0` imports the whole centreline (878-point
 open line) plus its attributes into every builder SOP. This made the first
 primitive of every object a stray line. **Fixed:** each builder SOP calls
 `geo.clear()` immediately after reading `track = hou.pwd().inputs()[0]`.
@@ -105,7 +107,7 @@ but cannot read one ("Invalid data found"). Use the Substance 3D Stager binary
 for encoding; only `libopenh264` is available (no `libx264`):
 ```
 & "C:\Program Files\Adobe\Adobe Substance 3D Stager\ffmpeg.exe" -y `
-  -framerate 24 -start_number 1 -i "render\frame.%04d.png" -frames:v 441 `
+  -framerate 24 -start_number 1 -i "render\frame.%04d.png" -frames:v 503 `
   -c:v libopenh264 -b:v 3M -pix_fmt yuv420p rollercoaster.mp4
 ```
 If the output file is locked ("Permission denied"), encode to a new filename
@@ -114,7 +116,7 @@ and rename. Windows Shell reports the resulting duration as 18 s.
 ### 4.8 Custom render scripts
 Do **not** set the OpenGL ROP `picture` parameter manually in a one-off
 script: `$F4` gets eaten and frames are written as `frame..png`. Load the
-`.hip`, leave `picture` untouched, and call `rop.render(frame_range=(1,441))`.
+`.hip`, leave `picture` untouched, and call `rop.render(frame_range=(1,503))`.
 
 ### 4.9 Houdini API details
 - `hou.Vector3` has `normalized()`, not `normalize()`.
@@ -131,10 +133,10 @@ $PY = "C:\Program Files\Side Effects Software\Houdini 22.0.368\bin\hython.exe"
 & $PY scripts/make_sky.py                 # regenerate config/sky.png
 & $PY scripts/build.py                    # rebuild hip/rollercoaster.hip
 & $PY scripts/validate.py                 # regenerate reports/validation.md
-& $PY scripts/render.py --start 1 --end 441   # OpenGL frames (~140 s)
+& $PY scripts/render.py --start 1 --end 503   # OpenGL frames (~160 s)
 ```
 
-OpenGL render takes ~140 s for 441 frames; Mantra takes ~100 s **per frame**
+OpenGL render takes ~160 s for 503 frames; Mantra takes ~100 s **per frame**
 even at 2 samples, so it is only practical for stills.
 
 ## 6. Successes worth preserving
@@ -145,8 +147,8 @@ even at 2 samples, so it is only practical for stills.
 - Closed-polygon fix made all geometry render as solid surfaces in both
   renderers — this was the key to any further visual work.
 - Procedural photoreal sky generator (clouds + hills) exists and is committed.
-- Forested terrain + 420 trees give a believable landscape silhouette.
-- All validation metrics pass; energy model unchanged.
+- Forested terrain + Labs Biome species give a believable landscape silhouette.
+- All validation metrics pass; corrected energy model documented in §8.
 - Git history on `A8-Research-Project-2` is clean and pushed.
 
 ## 7. Labs Biome update (current state)
@@ -177,11 +179,36 @@ toolset, not isolated trees scattered on a lawn.
 5. **Fog ridges** (`ridges.py`) and a brighter forest floor (`terrain.py`)
    remain in place. OpenGL fog is blue-grey.
 
-Validation still passes: 305.504 m, 874 points, 0 stalls, 21 bank clamps,
-max bank 60 deg, energy error ~1.8e-5. Stills at frames 100, 220 and 340 were
-rendered and reviewed. The full animation has NOT been re-rendered/re-encoded.
+Validation still passes: 306.822 m, 878 points, 0 stalls, 19 bank clamps,
+max bank 60 deg, work-energy error ~2e-5, peak 7.07 g, loop contact margin
+1.36 g. The start speed is now the real v0 = 4.00 m/s and a 4 g launch bug was
+fixed. The full animation has NOT been re-rendered/re-encoded.
 
-## 8. Open work / next steps
+## 8. Physics corrections (current state)
+
+1. **Phantom energy bug fixed.** The old closed-form model used `h0 = 24`
+   while the track started at `h = 18`, so the cart launched at 11.56 m/s
+   instead of the configured `v0 = 4`. The first straight now starts at 24 m,
+   so `h0` is the real start height and the launch speed is a genuine 4 m/s.
+2. **Realistic work-energy integration.** `speed_model.py` integrates
+   `E = 0.5*(1+k)*v² + gh` with wheel rotational inertia `k = 0.08` and losses
+   `dE/ds = -mu*g - drag*v²` where `mu = 0.012` and `drag = 0.00035`. A
+   predictor/corrector handles the velocity-dependent drag term. The friction
+   constant is no longer a made-up deceleration but rolling resistance.
+3. **Exact-time motion.** `cart_motion.py` now integrates elapsed time with
+   the trapezoidal rule, which is exact for linearly varying speed, and
+   inverts the quadratic `s(t)` within each segment instead of interpolating
+   distance linearly. The graph marker and the cart still share one model.
+4. **Curvature spikes removed.** Height knots at the ends of the first two
+   straights created spline kinks with radii near 2.5 m and peak g-forces of
+   14 g. Adding gradual slope knots produced a smooth transition curve; peak
+   normal acceleration is now 7.07 g at the loop bottoms, which is realistic.
+5. **New validation.** `validate.py` re-integrates the work-energy theorem,
+   computes curvature from geometry, verifies positive normal force at every
+   inverted point, and reports peak g, loop-contact margin, start/end speeds.
+   Ride length 306.822 m, 878 points, 0 stalls, 19 clamped bank points.
+
+## 9. Open work / next steps
 
 1. Re-render all frames and re-encode `rollercoaster.mp4` when the biome is
    signed off (CONTEXT.md §4.7 has the ffmpeg command).

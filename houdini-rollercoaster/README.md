@@ -2,13 +2,13 @@
 
 A procedural, physics-based rollercoaster built in Houdini 22.0. The rails, cross ties, steel support towers, trees and three-car train are generated from a small JSON description of the route — hill heights, turn radii and two vertical loops — rather than modeled by hand. The cart's speed comes from an energy model, and its banking comes from the physics of a banked turn.
 
-**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 18.4 s, 1280x720, 24 fps (click to play/download).
+**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 18.4 s, 1280x720, 24 fps (click to play/download). This video predates the latest biome and physics update; the rebuilt scene has a 20.9 s ride and is ready for re-render.
 
 ## What it does
 
 1. **Control points → spline.** Each route segment is a straight (length + height knots), a horizontal turn (radius, sweep, direction, height knots) or a vertical loop (radius + bottom height). A Catmull-Rom spline is passed through the sampled control points. Loop samples carry an `in_loop` flag so support towers skip them ([`scripts/sop/control_points.py`](scripts/sop/control_points.py)).
 2. **Even arc length.** A Resample SOP enforces 0.35 m spacing, so "distance along track" is real distance ([`config/track.json`](config/track.json)).
-3. **Energy-based speed.** At every point: `v² = v₀² + 2g(h₀ − h) − 2cd`, with `g = 9.81`, `v₀ = 4`, `h₀ = 24`, `c = 0.12` ([`scripts/sop/speed_model.py`](scripts/sop/speed_model.py)).
+3. **Physics-based speed.** Total energy per unit mass is `E = ½(1+k)v² + gh`, with wheel inertia ratio `k = 0.08`. Energy is integrated along the track with losses from rolling resistance `μ = 0.012` and quadratic air drag `0.00035 v²`, so the launch speed `v₀ = 4 m/s` at `h₀ = 24 m` is the real speed at the first point. The integrator also checks loop contact and peak g-force ([`scripts/sop/speed_model.py`](scripts/sop/speed_model.py), [`scripts/validate.py`](scripts/validate.py)).
 4. **One shared frame set.** Parallel transport (minimal rotation) gives a non-flipping `tangent` / `up` / `side` frame at every point. Physics bank `atan(v²/(g·r))` is rolled about the tangent and clamped to ±60° ([`scripts/sop/frames.py`](scripts/sop/frames.py)). Rails, ties and the cart all read these same attributes, so there is only one source of twist.
 5. **Validation paint.** Points with `v² <= 0` (stall) or where the bank clamp was active are painted red; everything else is green ([`scripts/sop/validation.py`](scripts/sop/validation.py)).
 6. **Speed graph.** Speed vs distance is built as Houdini geometry, with an orange marker driven by the same motion model as the cart. The plot is drawn on a dark, framed panel docked in the lower-right of the camera frame, so it is legible without overlapping the ride ([`scripts/sop/speed_graph.py`](scripts/sop/speed_graph.py), [`scripts/cart_motion.py`](scripts/cart_motion.py)).
@@ -19,7 +19,7 @@ A procedural, physics-based rollercoaster built in Houdini 22.0. The rails, cros
 
 See [`reports/validation.md`](reports/validation.md) for the full report. Summary:
 
-- Track length: **208.014 m**, 596 evenly spaced points, ride time **17.40 s** (420 frames at 24 fps).
+- Track length: **306.822 m**, 878 evenly spaced points, ride time **20.87 s** (503 frames at 24 fps).
 - No stalls; no applied bank exceeds 60°.
 - Energy model matches the stored attribute to within float32 precision (1.5e-5).
 - 21 points demanded more than 60° of bank and were clamped. They are painted red on purpose: that is the "looks wrong" diagnostic from the plan. The applied geometry stays inside the limit.
