@@ -19,6 +19,7 @@ import hou
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")
 HIP_PATH = os.path.join(ROOT, "hip", "rollercoaster.hip").replace("\\", "/")
 SCRIPTS = os.path.join(ROOT, "scripts").replace("\\", "/")
+SKY_IMAGE = os.path.join(ROOT, "config", "sky.png").replace("\\", "/")
 if SCRIPTS not in sys.path:
     sys.path.insert(0, SCRIPTS)
 os.environ["RC_PROJECT_ROOT"] = ROOT
@@ -95,6 +96,23 @@ def make_material(name, color, roughness=0.5, metallic=0.0, emit=0.0, point_colo
     return node
 
 
+def make_photo_material(name, color, roughness=0.85, point_color=True):
+    """Physically lit PBR material for the Mantra stills.
+
+    No emission: the surface is lit by the sky and sun lights below. Point
+    colours from the SOPs provide per-tree and per-plank variation.
+    """
+    node = MATERIALS.createNode("principledshader", name)
+    node.parm("basecolorr").set(color[0])
+    node.parm("basecolorg").set(color[1])
+    node.parm("basecolorb").set(color[2])
+    node.parm("rough").set(roughness)
+    node.parm("metallic").set(0.0)
+    if point_color:
+        node.parm("basecolor_usePointColor").set(1)
+    return node
+
+
 hou.hipFile.clear()
 obj = hou.node("/obj")
 
@@ -102,14 +120,14 @@ MATERIALS = obj.createNode("matnet", "materials")
 MATERIALS.setPosition((-4.0, -6.0))
 # Point colours are written by every SOP, so both Mantra and the fast OpenGL
 # render show the same materials instead of relying on weak scene lights.
-make_material("rail", (1.0, 1.0, 1.0), 0.35, 0.25, emit=1.0, point_color=True)
-make_material("tie", (1.0, 1.0, 1.0), 0.85, emit=1.0, point_color=True)
-make_material("support", (1.0, 1.0, 1.0), 0.55, 0.35, emit=1.0, point_color=True)
-make_material("cart", (1.0, 1.0, 1.0), 0.30, 0.20, emit=1.0, point_color=True)
-make_material("cart_roof", (1.0, 1.0, 1.0), 0.35, 0.15, emit=1.0, point_color=True)
-make_material("wheel", (1.0, 1.0, 1.0), 0.55, 0.3, emit=1.0, point_color=True)
-make_material("tree", (1.0, 1.0, 1.0), 0.9, emit=1.0, point_color=True)
-make_material("ground", (0.07, 0.11, 0.07), 0.95, emit=0.05)
+make_photo_material("rail", (1.0, 1.0, 1.0), 0.82)
+make_photo_material("tie", (1.0, 1.0, 1.0), 0.88)
+make_photo_material("support", (1.0, 1.0, 1.0), 0.90)
+make_photo_material("cart", (1.0, 1.0, 1.0), 0.42)
+make_photo_material("cart_roof", (1.0, 1.0, 1.0), 0.55)
+make_photo_material("wheel", (1.0, 1.0, 1.0), 0.60)
+make_photo_material("tree", (1.0, 1.0, 1.0), 0.92)
+make_photo_material("ground", (0.10, 0.17, 0.06), 0.98)
 make_material("graph", (1.0, 1.0, 1.0), 0.5, emit=1.0, point_color=True)
 make_material("graph_panel", (0.04, 0.09, 0.15), 0.9, emit=0.7)
 
@@ -202,33 +220,26 @@ cart_out.setInput(0, cart_sop)
 cart_out.setPosition((6.0, 0.0))
 finish(cart, cart_out)
 
-# --- Ground.
+# --- Rolling green hillside.
 ground = obj.createNode("geo", "ground")
 ground.setPosition((-4.0, 10.0))
-grid = ground.createNode("grid", "grid")
-grid.parm("sizex").set(320.0)
-grid.parm("sizey").set(320.0)
-grid.parm("rows").set(50)
-grid.parm("cols").set(50)
-ground_mat = ground.createNode("python", "material")
-ground_mat.parm("python").set(
-    'geo = hou.pwd().geometry()\n'
-    'a = geo.addAttrib(hou.attribType.Prim, "shop_materialpath", "")\n'
-    'for prim in geo.prims():\n'
-    '    prim.setAttribValue(a, "/obj/materials/ground")\n'
-)
-ground_mat.setInput(0, grid)
+label(ground, "Fractal forested hillside")
+ground_source = merge_into(ground, "track_source", "/obj/track/OUT", (0.0, 0.0),
+                           "Centreline reference")
+ground_sop = python_sop(ground, "build_terrain", "terrain.py", (3.0, 0.0),
+                        "Heightfield-style rolling hills with grass colour",
+                        ground_source)
 ground_out = ground.createNode("output", "OUT")
-ground_out.setInput(0, ground_mat)
+ground_out.setInput(0, ground_sop)
 finish(ground, ground_out)
 
-# --- Trees for scale.
+# --- Dense broadleaf forest.
 scenery = obj.createNode("geo", "scenery")
 scenery.setPosition((-4.0, 11.0))
-label(scenery, "Low-poly trees around the ride")
+label(scenery, "Broadleaf forest around the ride")
 scenery_source = merge_into(scenery, "track_source", "/obj/track/OUT", (0.0, 0.0), "Avoid the track")
 scenery_sop = python_sop(scenery, "build_scenery", "scenery.py", (3.0, 0.0),
-                         "Trunks and conifer foliage", scenery_source)
+                         "Trunks and layered broadleaf crowns", scenery_source)
 scenery_out = scenery.createNode("output", "OUT")
 scenery_out.setInput(0, scenery_sop)
 scenery_out.setPosition((6.0, 0.0))
@@ -258,7 +269,7 @@ focal = 38.0
 aperture = 36.0
 world_up = hou.Vector3(0.0, 1.0, 0.0)
 horizontal = hou.Vector3(-0.45, 0.0, -0.95).normalized()
-forward = -(horizontal + world_up * 0.55)
+forward = -(horizontal + world_up * 0.38)
 forward = forward.normalized()
 view_right = forward.cross(world_up).normalized()
 view_up = view_right.cross(forward).normalized()
@@ -352,25 +363,50 @@ graph_matrix = hou.Matrix4((
 ))
 graph.setWorldTransform(graph_matrix)
 
-key = obj.createNode("hlight", "key_light")
-key.setPosition((-1.0, 11.0))
-key.parm("light_type").set(7)  # distant
-key.parm("light_intensity").set(1.5)
-key.parm("rx").set(-62.0)
-key.parm("ry").set(28.0)
+sun = obj.createNode("hlight", "sun_light")
+sun.setPosition((-1.0, 11.0))
+sun.parm("light_type").set(7)  # distant / sun
+sun.parm("light_intensity").set(1.1)
+sun.parm("light_colorr").set(1.0)
+sun.parm("light_colorg").set(0.94)
+sun.parm("light_colorb").set(0.82)
+sun.parm("rx").set(-58.0)
+sun.parm("ry").set(38.0)
+
+sky_light = obj.createNode("envlight", "sky_light")
+sky_light.setPosition((-1.0, 12.0))
+sky_light.parm("light_intensity").set(0.55)
+sky_light.parm("light_colorr").set(0.62)
+sky_light.parm("light_colorg").set(0.73)
+sky_light.parm("light_colorb").set(0.90)
+
+# Physical sky environment map for Mantra: Houdini evaluates atmospheric
+# scattering, sun direction and ground colour instead of using a flat image.
+env = obj.createNode("envlight", "physical_sky")
+env.setPosition((-1.0, 14.0))
+env.parm("skymap_enable").set(1)
+env.parm("skymap_resolution").set(512)
+env.parm("skymap_sun_calc_spec").set("towards")  # explicit sun direction
+env.parm("skymap_sun_azimuth").set(38.0)
+env.parm("skymap_sun_elevation").set(52.0)
+env.parm("skymap_sky_color_spec").set("1")  # physically realistic sky
+env.parm("skymap_sky_turbidity").set(3.5)
+env.parm("skymap_sky_brightness").set(1.4)
+env.parm("light_intensity").set(1.0)
 
 fill = obj.createNode("hlight", "fill_light")
-fill.setPosition((-1.0, 12.0))
+fill.setPosition((-1.0, 13.0))
 fill.parm("light_type").set(2)  # grid area
-fill.parm("light_intensity").set(0.8)
-fill.parm("areasize1").set(30.0)
-fill.parm("areasize2").set(30.0)
+fill.parm("light_intensity").set(0.35)
+fill.parm("areasize1").set(80.0)
+fill.parm("areasize2").set(80.0)
 fill.parm("rx").set(-90.0)
 fill.parm("tx").set(center_x)
 fill.parm("ty").set(span * 0.7)
 fill.parm("tz").set(center_z)
 
-for obj_node in (track, graph, rails, ties, supports, cart, scenery, ground, key, fill):
+for obj_node in (track, graph, rails, ties, supports, cart, scenery, ground,
+                 sun, sky_light, env, fill):
     obj_node.setGenericFlag(hou.nodeFlag.Render, True)
 
 # --- Render node.
@@ -380,27 +416,39 @@ rop = hou.node("/out").createNode("ifd", "mantra")
 rop.setPosition((0.0, 0.0))
 rop.parm("camera").set(camera.path())
 rop.parm("vm_picture").set(os.path.join(render_dir, "frame.$F4.png").replace("\\", "/"))
-samples = int(cfg["render"]["samples"])
-rop.parm("vm_samplesx").set(samples)
-rop.parm("vm_samplesy").set(samples)
-label(rop, "Mantra, %dx%d, %d pixel samples" % (resolution[0], resolution[1], samples))
+mantra_samples = int(cfg["render"]["mantra_samples"])
+rop.parm("vm_samplesx").set(mantra_samples)
+rop.parm("vm_samplesy").set(mantra_samples)
+label(rop, "Mantra PBR, %dx%d, %d pixel samples" % (resolution[0], resolution[1], mantra_samples))
 
 # Fast viewport-style renderer used for the final animation.
 gl_rop = hou.node("/out").createNode("opengl", "opengl")
 gl_rop.setPosition((0.0, -4.0))
 gl_rop.parm("camera").set(camera.path())
 gl_rop.parm("picture").set(os.path.join(render_dir, "frame.$F4.png").replace("\\", "/"))
+gl_rop.parm("shadingmode").set("smooth")  # shaded geometry, not hidden-line
+gl_rop.parm("usetextures").set(1)
+gl_rop.parm("hqlighting").set(1)
+gl_rop.parm("lightsamples").set(8)
+gl_rop.parm("shadows").set(1)
+gl_rop.parm("ambocclusion").set(1)
+gl_rop.parm("aamode").set("aa8")
+gl_rop.parm("uniformfog").set(1)
+gl_rop.parm("fogdensity").set(0.0018)
+gl_rop.parm("fogcolorr").set(0.55)
+gl_rop.parm("fogcolorg").set(0.62)
+gl_rop.parm("fogcolorb").set(0.68)
+gl_rop.parm("fogrange1").set(80.0)
+gl_rop.parm("fogrange2").set(320.0)
 label(gl_rop, "OpenGL animation, %dx%d" % (resolution[0], resolution[1]))
 
 # Sky gradient: OpenGL uses the ROP background image, Mantra uses the camera's.
-sky_image = os.path.join(ROOT, "config", "sky.png").replace("\\", "/")
-gl_rop.parm("bgimage").set(sky_image)
-camera.parm("vm_bgenable").set(1)
-camera.parm("vm_background").set(sky_image)
+gl_rop.parm("bgimage").set(SKY_IMAGE)
+camera.parm("vm_bgenable").set(0)  # the sky card supplies the background
 
 for node in (rails_source, rails_sop, ties_source, ties_sop,
              supports_source, supports_sop, cart_source, cart_sop,
-             scenery_source, scenery_sop, ground_mat):
+             scenery_source, scenery_sop, ground_source, ground_sop):
     cook(node)
 
 duration = cart_motion.total_time(validation.geometry())

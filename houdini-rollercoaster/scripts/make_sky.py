@@ -1,13 +1,16 @@
-"""Generate config/sky.png: a blue gradient sky with soft, layered clouds.
+"""Generate config/sky.png: a photoreal, overcast sky above forested hills.
 
 Run with:
     hython scripts/make_sky.py
 
-The image is used as the OpenGL ROP background and the Mantra camera
-background, so the clouds are part of the rendered sky in both renderers.
-Clouds are built from fractal value noise, eroded into cumulus shapes and
-lit from above, instead of being pasted-in ellipses. Everything is seeded,
-so regenerating the file is deterministic.
+The image is a scenic backdrop for both the OpenGL ROP background and the
+Mantra camera background. It is synthesised from fractal noise -- no source
+photograph is embedded. The sky uses a grey, layered cumulus deck with a
+bright break near the sun; the hills use ridged fractal terrain and a
+multi-scale canopy texture so the tree line reads as dense forest.
+
+The OpenGL ROP treats its background image as linear, so the source is
+pre-brightened to compensate for the gamma applied at render time.
 """
 
 import os
@@ -17,16 +20,8 @@ from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")
 OUTPUT = os.path.join(ROOT, "config", "sky.png").replace("\\", "/")
-WIDTH, HEIGHT = 1280, 720
-SEED = 20261203
-
-# The OpenGL ROP treats the background image as linear, which darkens it by
-# roughly a gamma of 2.2. Source colours are pre-brightened so the rendered
-# sky stays a light, readable blue.
-TOP = np.array((135, 190, 230), dtype=np.float32)
-HORIZON = np.array((195, 225, 247), dtype=np.float32)
-CLOUD_LIT = np.array((255, 255, 255), dtype=np.float32)
-CLOUD_SHADOW = np.array((178, 196, 224), dtype=np.float32)
+WIDTH, HEIGHT = 1920, 1080
+SEED = 20261204
 
 
 def smoothstep(edge0, edge1, x):
@@ -34,103 +29,99 @@ def smoothstep(edge0, edge1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def value_noise(rng, cell):
-    """Random lattice bilinearly interpolated up to the output resolution."""
-    gh = HEIGHT // cell + 3
-    gw = WIDTH // cell + 3
-    grid = (rng.random((gh, gw)) * 255).astype(np.uint8)
-    image = Image.fromarray(grid, "L").resize((WIDTH, HEIGHT), Image.BICUBIC)
+def value_noise(rng, cell, size=(HEIGHT, WIDTH)):
+    gh, gw = size[0] // cell + 3, size[1] // cell + 3
+    grid = rng.random((gh, gw)).astype(np.float32)
+    image = Image.fromarray((grid * 255).astype(np.uint8), "L")
+    image = image.resize((size[1], size[0]), Image.BICUBIC)
     return np.asarray(image, dtype=np.float32) / 255.0
 
 
-def fractal_noise(rng):
-    octaves = ((256, 0.50), (128, 0.27), (64, 0.14), (32, 0.07), (16, 0.04))
-    total = np.zeros((HEIGHT, WIDTH), dtype=np.float32)
+def fractal(rng, size=(HEIGHT, WIDTH), octaves=6, base=384, persistence=0.55):
+    total = np.zeros(size, dtype=np.float32)
     weight = 0.0
-    for cell, amplitude in octaves:
-        total += amplitude * value_noise(rng, cell)
+    amplitude = 1.0
+    cell = base
+    for _ in range(octaves):
+        total += amplitude * value_noise(rng, cell, size)
         weight += amplitude
+        cell = max(4, cell // 2)
+        amplitude *= persistence
     return total / weight
 
 
-def gradient_sky():
-    y = np.linspace(0.0, 1.0, HEIGHT, dtype=np.float32)[:, None, None]
-    t = y * y * (3.0 - 2.0 * y)
-    return TOP[None, None, :] * (1.0 - t) + HORIZON[None, None, :] * t
+def build_sky(rng):
+    """Layered, stormy cumulus with a bright break toward the upper right."""
+    y = np.linspace(0.0, 1.0, HEIGHT, dtype=np.float32)[:, None]
+    x = np.linspace(0.0, 1.0, WIDTH, dtype=np.float32)[None, :]
+
+    base = np.array((108, 139, 168), dtype=np.float32)
+    zenith = np.array((72, 101, 136), dtype=np.float32)
+    horizon = np.array((196, 210, 220), dtype=np.float32)
+    sky = (zenith[None, None, :] * smoothstep(0.0, 0.55, y)[..., None]
+           + base[None, None, :] * (1.0 - smoothstep(0.0, 0.55, y)[..., None]))
+    sky = sky * (1.0 - smoothstep(0.35, 0.85, y)[..., None]) + horizon[None, None, :] * smoothstep(0.35, 0.85, y)[..., None]
+
+    # Large cloud banks: fBm warped by a second noise field breaks up the edges.
+    warp = fractal(rng, base=512, octaves=4)
+    clouds = fractal(rng, base=256, octaves=6)
+    detail = fractal(rng, base=96, octaves=5)
+    field = clouds * 0.62 + detail * 0.25 + warp * 0.13
+
+    # More cloud overhead and toward the horizon, less in a break at upper right.
+    cover = (0.47 + 0.20 * y
+             - 0.23 * np.exp(-(((x - 0.76) / 0.18) ** 2 + ((y - 0.22) / 0.22) ** 2)))
+    density = smoothstep(cover - 0.10, cover + 0.12, field)
+
+    lit = np.array((235, 237, 236), dtype=np.float32)
+    shade = np.array((96, 110, 128), dtype=np.float32)
+    glow = np.exp(-(((x - 0.76) / 0.24) ** 2 + ((y - 0.18) / 0.28) ** 2))
+    light = np.clip(0.30 + 0.7 * glow + 2.2 * np.gradient(density, axis=0), 0.0, 1.0)
+    color = shade[None, None, :] * (1.0 - light[..., None]) + lit[None, None, :] * light[..., None]
+    alpha = (density * 0.92)[..., None]
+    return sky * (1.0 - alpha) + color * alpha
 
 
-def cloud_mask(x_grid, y_grid, cx, cy, rx, ry):
-    """Elliptical support with a puffier top and a flatter cumulus base."""
-    ry_use = np.where(y_grid < cy, ry, ry * 0.62)
-    radius = np.sqrt(((x_grid - cx) / rx) ** 2 + ((y_grid - cy) / ry_use) ** 2)
-    return smoothstep(1.06, 0.52, radius)
+def build_hills(rng, sky):
+    """Two distant ridgelines with dense, textured forest canopies."""
+    x = np.linspace(0.0, 1.0, WIDTH, dtype=np.float32)[None, :]
+    y = np.linspace(0.0, 1.0, HEIGHT, dtype=np.float32)[:, None]
 
+    layers = [
+        # (baseline screen y, amplitude, base colour, canopy colour, haze)
+        (0.62, 0.045, (86, 108, 98), (64, 92, 62), 0.62),
+        (0.72, 0.035, (62, 88, 58), (42, 72, 40), 0.32),
+        (0.85, 0.022, (48, 76, 42), (32, 60, 32), 0.10),
+    ]
+    image = sky
+    for base_y, amplitude, far_color, near_color, haze in layers:
+        ridge = fractal(rng, base=384, octaves=5)
+        ridge2 = fractal(rng, base=96, octaves=4)
+        line = base_y - amplitude * (ridge[0] * 0.7 + ridge2[0] * 0.3 - 0.5)
+        mask = smoothstep(-0.004, 0.004, y - line[None, :])
 
-def add_cloud(rgb, noise, cx, cy, rx, ry, rng, opacity, cirrus=False):
-    offset_y = rng.integers(-400, 400)
-    offset_x = rng.integers(-400, 400)
-    field = np.roll(np.roll(noise, (offset_y, offset_x), (0, 1)),
-                    (offset_y // 3, offset_x // 3), (0, 1)) * 0.5 + noise * 0.5
-
-    x_grid, y_grid = np.meshgrid(np.arange(WIDTH), np.arange(HEIGHT))
-    mask = cloud_mask(x_grid, y_grid, cx, cy, rx, ry)
-    if cirrus:
-        density = smoothstep(0.48, 0.72, field) * mask * 0.55
-    else:
-        density = smoothstep(0.38, 0.66, field) * mask
-
-    if density.max() < 1e-4:
-        return rgb
-
-    # Light from the upper-left: rising density on the top edge is bright,
-    # falling density underneath turns cool and grey.
-    grad_y, grad_x = np.gradient(density)
-    shade = np.clip(0.60 + 2.4 * grad_y - 1.0 * grad_x, 0.20, 1.0)
-    shade = smoothstep(0.0, 1.0, shade)
-    color = (CLOUD_SHADOW[None, None, :] * (1.0 - shade[..., None])
-             + CLOUD_LIT[None, None, :] * shade[..., None])
-    alpha = (density * opacity)[..., None]
-    return rgb * (1.0 - alpha) + color * alpha
+        canopy = fractal(rng, base=32, octaves=5)
+        grain = fractal(rng, base=8, octaves=4)
+        shade = 0.55 + 0.65 * canopy + 0.22 * grain
+        color = np.array(far_color, dtype=np.float32)[None, None, :] * (
+            1.0 - smoothstep(0.3, 0.8, canopy)[..., None]
+        ) + np.array(near_color, dtype=np.float32)[None, None, :] * smoothstep(0.3, 0.8, canopy)[..., None]
+        color = color * shade[..., None]
+        # Aerial perspective: lift the far ridges toward the hazy horizon.
+        color = color * (1.0 - haze) + np.array((154, 174, 180), dtype=np.float32) * haze
+        image = image * (1.0 - mask[..., None]) + color * mask[..., None]
+    return image
 
 
 def main():
     rng = np.random.default_rng(SEED)
-    rgb = np.repeat(gradient_sky(), WIDTH, axis=1)
-    noise = fractal_noise(rng)
+    image = build_sky(rng)
+    image = build_hills(rng, image)
 
-    # Cumulus: large, puffy and scattered across the upper half of the frame.
-    cumulus = [
-        (0.09, 0.11, 0.13, 0.075),
-        (0.27, 0.17, 0.18, 0.100),
-        (0.43, 0.07, 0.11, 0.060),
-        (0.60, 0.16, 0.20, 0.105),
-        (0.79, 0.09, 0.14, 0.075),
-        (0.94, 0.21, 0.16, 0.095),
-        (0.17, 0.31, 0.13, 0.060),
-        (0.52, 0.32, 0.15, 0.065),
-        (0.87, 0.34, 0.14, 0.058),
-    ]
-    for fx, fy, fw, fh in cumulus:
-        rgb = add_cloud(
-            rgb, noise,
-            (fx + rng.uniform(-0.012, 0.012)) * WIDTH,
-            (fy + rng.uniform(-0.012, 0.012)) * HEIGHT,
-            fw * WIDTH * rng.uniform(0.92, 1.08),
-            fh * HEIGHT * rng.uniform(0.92, 1.08),
-            rng, opacity=0.92,
-        )
-
-    # A few thin, stretched streaks add depth behind the cumulus.
-    for fx, fy, fw, fh in ((0.34, 0.25, 0.28, 0.028), (0.72, 0.27, 0.25, 0.024)):
-        rgb = add_cloud(
-            rgb, noise, fx * WIDTH, fy * HEIGHT, fw * WIDTH, fh * HEIGHT,
-            rng, opacity=0.45, cirrus=True,
-        )
-
-    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
-    image.save(OUTPUT)
-    print("SKY -> %s (%dx%d, %d cumulus + 2 cirrus)" %
-          (OUTPUT, WIDTH, HEIGHT, len(cumulus)))
+    # Pre-brighten for the OpenGL renderer's linear background treatment.
+    image = np.clip(image * 1.12 + 4.0, 0, 255).astype(np.uint8)
+    Image.fromarray(image, "RGB").save(OUTPUT)
+    print("SKY -> %s (%dx%d)" % (OUTPUT, WIDTH, HEIGHT))
 
 
 if __name__ == "__main__":

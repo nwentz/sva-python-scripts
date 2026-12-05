@@ -19,6 +19,7 @@ color = tuple(geometry["tie_color"])
 
 geo = hou.pwd().geometry()
 track = hou.pwd().inputs()[0].geometry()
+geo.clear()  # drop the merged reference polyline
 material = fg.material_attrib(geo)
 a_color = fg.color_attrib(geo)
 tie_material = "/obj/materials/tie"

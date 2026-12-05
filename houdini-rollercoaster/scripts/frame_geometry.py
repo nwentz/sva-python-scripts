@@ -37,7 +37,8 @@ def add_point(geo, position, color=None, a_color=None):
 
 def add_poly(geo, points, material, attrib):
     poly = geo.createPolygon()
-    poly.setIsClosed(False)
+    # A closed polygon is a filled face; an open one is a wire curve.
+    poly.setIsClosed(True)
     for point in points:
         poly.addVertex(point)
     if attrib is not None:

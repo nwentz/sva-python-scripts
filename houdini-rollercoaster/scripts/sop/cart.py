@@ -20,6 +20,7 @@ fps = float(cfg["constants"]["fps"])
 
 geo = hou.pwd().geometry()
 track = hou.pwd().inputs()[0].geometry()
+geo.clear()  # drop the merged reference polyline
 material = fg.material_attrib(geo)
 a_color = fg.color_attrib(geo)
 points = track.points()
