@@ -31,8 +31,8 @@ a_material = fg.material_attrib(geo)
 a_color = fg.color_attrib(geo)
 material = "/obj/materials/ground"
 
-# The camera looks roughly along (-0.45, 0, -0.95), so the distant ridges are
-# placed on the far (-Z) side of the scene.
+# The camera sits at negative Z and looks toward +Z (see build.py), so the
+# distant ridges are placed on the far (+Z) side of the scene.
 span = 900.0
 width_samples = 96
 segments = 5
@@ -53,13 +53,17 @@ for layer in range(layers):
     phase = 1.7 + layer * 2.3
     haze = 0.22 + layer * 0.20
     color = tuple(min(1.0, c * (1.0 - haze) + 0.62 * haze) for c in base_color)
+    # The camera looks down from above, so a fixed world height would put the
+    # far ridges above the frame. Drop each layer as it recedes to keep the
+    # treeline near the horizon instead of turning into a dark ceiling.
+    base_y = -18.5 - layer * 14.0
     top = []
     bottom = []
     for i in range(width_samples + 1):
         x = (i / float(width_samples) - 0.5) * span
-        y = 34.0 + layer * 6.0 + ridge_height(x, phase, amplitude)
-        top.append(fg.add_point(geo, (x, y, -depth), color, a_color))
-        bottom.append(fg.add_point(geo, (x, -12.0, -depth), color, a_color))
+        y = base_y + 0.25 * ridge_height(x, phase, amplitude)
+        top.append(fg.add_point(geo, (x, y, depth), color, a_color))
+        bottom.append(fg.add_point(geo, (x, y - 14.0, depth), color, a_color))
     for i in range(width_samples):
         fg.add_poly(geo, [top[i], top[i + 1], bottom[i + 1], bottom[i]], material, a_material)
 
