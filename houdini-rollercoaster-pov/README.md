@@ -1,0 +1,21 @@
+# Rollercoaster POV
+
+A rider's-eye-view version of the procedural rollercoaster. This is a **separate project folder**: the overview scene, its `.hip` and `rollercoaster.mp4` in `../houdini-rollercoaster` are unchanged.
+
+`hip/rollercoaster_pov.hip` contains a `pov_camera` keyframed on every frame (1–490). It samples the same centreline, shared frames and motion model as the train, so the camera sits at the lead rider's eye height and rolls with the track — including through both loops. The train and speed-graph objects are hidden in this scene so nothing floats in front of the lens.
+
+**Video:** [rollercoaster_pov.mp4](rollercoaster_pov.mp4) — 20.4 s, 1280×720, 24 fps, 490 frames.
+
+## Reproduce
+
+```powershell
+$PY = "C:\Program Files\Side Effects Software\Houdini 22.0.368\bin\hython.exe"
+
+& $PY scripts/build.py        # base scene, copied from the overview project
+& $PY scripts/build_pov.py    # adds the keyframed POV camera -> hip/rollercoaster_pov.hip
+& $PY scripts/render_pov.py --all --encode
+```
+
+`build_pov.py` accepts `POV_TEST_FRAMES=n` to build a short camera animation for quick still tests. `render_pov.py` accepts `--frame N`, `--start`, `--end`, `--all` and `--encode`.
+
+The ffmpeg encode uses `libopenh264` because the available bundled builds have no `libx264`.
