@@ -63,7 +63,8 @@ for i, point in enumerate(points):
     if v2_next <= 0.0:
         stalls_from_model += 1
 
-stalls = int(geo.intAttribValue("stall_count")) + stalls_from_model
+# Both counts describe the same points; adding them would double-count.
+stalls = max(int(geo.intAttribValue("stall_count")), stalls_from_model)
 over_bank = int(geo.intAttribValue("over_bank_count"))
 max_bank = float(geo.floatAttribValue("max_bank_deg"))
 max_raw = float(geo.floatAttribValue("max_raw_bank_deg"))
