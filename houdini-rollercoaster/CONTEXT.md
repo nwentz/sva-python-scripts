@@ -40,14 +40,11 @@ relative to `$HIP`, which breaks if the file is saved elsewhere.
 5. The Labs Biome object scatters trees, shrubs and ferns over that hillside.
 6. `speed_graph.py` draws the speed plot on a dark bordered panel docked in
    the lower-right of the frame.
-7. Camera is a ground-level, **looking-up** three-quarter view: elevation is
-   negative (`forward = -(horizontal - world_up*0.22)`) and the camera height
-   is clamped to terrain + 2.5 m so it never sinks into the hillside. Framing
-   uses `fit_h = tan_h / 0.31` and `fit_v = tan_v * 1.85`, making the first loop
-   dominate the shot like the reference. Trees are cleared within 25 m of the
-   track (10 m for small plants) and near the camera, so they do not block the
-   first loop. The speed graph was shrunk and lowered to stay clear of the
-   second loop.
+7. Camera is back to a plain overview of the whole ride: elevated three-quarter
+   view (`forward = -(horizontal + world_up*0.38)`, `fit_h = tan_h / 0.78`,
+   `fit_v = tan_v * 0.95`). Trees are still cleared within 25 m of the track
+   (10 m for small plants) and near the camera. The speed graph sits in its
+   original lower-right position.
 8. Lighting: distant sun, blue environment light, area fill, plus a
    `physical_sky` envlight for Mantra. Materials are `principledshader`
    PBR with **no emission** (all colour comes from `Cd` + lights).
@@ -226,6 +223,12 @@ as tall as the reference; the extra drop energy keeps loop contact at 1.46 g.
    computes curvature from geometry, verifies positive normal force at every
    inverted point, and reports peak g, loop-contact margin, start/end speeds.
    Ride length 321.650 m, 921 points, 0 stalls, 22 clamped bank points.
+6. **Loop frames stabilised.** Parallel transport picked up a roll from the
+   drifted loops, leaving the track after loop 2 on its side (`up.y = -0.23`)
+   so the support SOP skipped a 30 m stretch. Inside loops `frames.py` now
+   uses the curvature normal, which points to the loop centre, so the track
+   enters and exits upright. `supports.py` also places towers at both ends;
+   36 towers now cover every non-loop section at ~7 m spacing.
 
 ## 9. Open work / next steps
 
