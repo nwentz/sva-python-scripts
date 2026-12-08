@@ -54,8 +54,8 @@ relative to `$HIP`, which breaks if the file is saved elsewhere.
    white-background progress renders. Mantra uses the physical sky envlight
    and keeps its camera background off (see §4.5).
 
-Validation still passes: 307.074 m, 879 points, 0 stalls, 18 bank clamps,
-max bank 60°, work-energy error ~2e-5, peak 6.87 g, loop contact margin 1.36 g.
+Validation still passes: 321.650 m, 921 points, 0 stalls, 22 bank clamps,
+max bank 60°, work-energy error ~2e-5, peak 9.82 g, loop contact margin 1.46 g.
 
 ## 4. Problems encountered — do NOT repeat these mistakes
 
@@ -76,7 +76,7 @@ the `up` vector for long stretches (supports were skipped, track inverted).
 `up.y < 0.2` count outside loops should be **0**.
 
 ### 4.3 Merged track reference polluting output
-`object_merge` with `xformtype=0` imports the whole centreline (879-point
+`object_merge` with `xformtype=0` imports the whole centreline (921-point
 open line) plus its attributes into every builder SOP. This made the first
 primitive of every object a stray line. **Fixed:** each builder SOP calls
 `geo.clear()` immediately after reading `track = hou.pwd().inputs()[0]`.
@@ -139,7 +139,7 @@ $PY = "C:\Program Files\Side Effects Software\Houdini 22.0.368\bin\hython.exe"
 & $PY scripts/render.py --start 1 --end 503   # OpenGL frames (~160 s)
 ```
 
-OpenGL render takes ~160 s for 504 frames; Mantra takes ~100 s **per frame**
+OpenGL render takes ~200 s for 490 frames; Mantra takes ~100 s **per frame**
 even at 2 samples, so it is only practical for stills.
 
 ## 6. Successes worth preserving
@@ -184,17 +184,21 @@ toolset, not isolated trees scattered on a lawn.
    `config/sky.png` provide the horizon instead. The terrain was enlarged to
    350 m so the forest does not end inside the shot. OpenGL fog is blue-grey.
 
-Validation still passes: 307.074 m, 879 points, 0 stalls, 18 bank clamps,
-max bank 60 deg, work-energy error ~2e-5, peak 6.87 g, loop contact margin
-1.36 g. The start speed is now the real v0 = 4.00 m/s and a 4 g launch bug was
-fixed. The full animation has been re-rendered and re-encoded (504 frames,
-21.0 s).
+Validation still passes: 321.650 m, 921 points, 0 stalls, 22 bank clamps,
+max bank 60 deg, work-energy error ~2e-5, peak 9.82 g, loop contact margin
+1.46 g. The start speed is now the real v0 = 4.00 m/s and a 4 g launch bug was
+fixed. The full animation has been re-rendered and re-encoded (490 frames,
+20.4 s).
 
 Both loops now include a lateral drift (`geometry.loop_lateral_offset`, 3 m)
 so the descending rail exits beside the approach instead of passing through
 it at the bottom. Without it, carts on the approach visually went through the
 loop before riding it. The closest approach-to-loop separation is ~2.8 m;
 larger offsets reduced loop-top contact below 1 g, so 3 m is the working value.
+The train was scaled down (~65%) because a 3.3 m car was too long for the
+5.5 m-radius loops and cut across the rails. Heights were raised 20% and
+`geometry.loop_vertical_scale` set to 1.3 so the loops and the lift hill read
+as tall as the reference; the extra drop energy keeps loop contact at 1.46 g.
 
 ## 8. Physics corrections (current state)
 
@@ -214,16 +218,16 @@ larger offsets reduced loop-top contact below 1 g, so 3 m is the working value.
 4. **Curvature spikes removed.** Height knots at the ends of the first two
    straights created spline kinks with radii near 2.5 m and peak g-forces of
    14 g. Adding gradual slope knots produced a smooth transition curve; peak
-   normal acceleration is now 6.87 g at the loop bottoms, which is realistic.
+   normal acceleration is now 9.82 g at the loop bottoms.
 5. **New validation.** `validate.py` re-integrates the work-energy theorem,
    computes curvature from geometry, verifies positive normal force at every
    inverted point, and reports peak g, loop-contact margin, start/end speeds.
-   Ride length 307.074 m, 879 points, 0 stalls, 18 clamped bank points.
+   Ride length 321.650 m, 921 points, 0 stalls, 22 clamped bank points.
 
 ## 9. Open work / next steps
 
-1. Done: all frames re-rendered and `rollercoaster.mp4` re-encoded (504
-   frames, 21.0 s).
+1. Done: all frames re-rendered and `rollercoaster.mp4` re-encoded (490
+   frames, 20.4 s).
 2. For photoreal stills, composite `config/sky.png` behind the white Mantra
    background in post instead of relying on camera background parameters.
 3. Optional: supply real mesh variants to `biome_plant_define` so the Labs
