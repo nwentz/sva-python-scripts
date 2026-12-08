@@ -25,7 +25,6 @@ if SCRIPTS not in sys.path:
 os.environ["RC_PROJECT_ROOT"] = ROOT
 
 import cart_motion  # noqa: E402
-import terrain_math  # noqa: E402
 
 with open(os.path.join(ROOT, "config", "track.json"), "r", encoding="utf-8") as handle:
     cfg = json.load(handle)
@@ -395,7 +394,7 @@ focal = 38.0
 aperture = 36.0
 world_up = hou.Vector3(0.0, 1.0, 0.0)
 horizontal = hou.Vector3(-0.45, 0.0, -0.95).normalized()
-forward = -(horizontal - world_up * 0.22)
+forward = -(horizontal + world_up * 0.38)
 forward = forward.normalized()
 view_right = forward.cross(world_up).normalized()
 view_up = view_right.cross(forward).normalized()
@@ -406,8 +405,8 @@ tan_h = (aperture * 0.5) / focal
 tan_v = ((aperture * height / width) * 0.5) / focal
 # Deliberately overscan: the track runs past both edges of the frame so the
 # train arrives from off-screen instead of materialising inside the shot.
-fit_h = tan_h / 0.31
-fit_v = tan_v * 1.85
+fit_h = tan_h / 0.78
+fit_v = tan_v * 0.95
 ride_center = hou.Vector3(center_x, center_y, center_z)
 projected = []
 for point in positions:
@@ -443,12 +442,6 @@ camera.parm("resx").set(width)
 camera.parm("resy").set(height)
 camera.parm("focal").set(focal)
 cam_pos = aim - forward * distance
-# A low, looking-up shot must still clear the hillside under the camera.
-cam_pos = hou.Vector3(
-    cam_pos.x(),
-    max(cam_pos.y(), terrain_math.height(cam_pos.x(), cam_pos.z()) + 2.5),
-    cam_pos.z(),
-)
 camera.parm("tx").set(cam_pos.x())
 camera.parm("ty").set(cam_pos.y())
 camera.parm("tz").set(cam_pos.z())
@@ -476,14 +469,14 @@ gy0 = plot_geo.floatAttribValue("panel_y0")
 gy1 = plot_geo.floatAttribValue("panel_y1")
 local_width = gx1 - gx0
 local_height = gy1 - gy0
-graph_scale = min((visible_width * 0.24) / local_width,
-                  (visible_height * 0.10) / local_height)
+graph_scale = min((visible_width * 0.32) / local_width,
+                  (visible_height * 0.13) / local_height)
 graph_width = local_width * graph_scale
 graph_height = local_height * graph_scale
 panel_center = (
     cam_pos + forward * graph_distance
     + screen_right * (visible_width * 0.47 - graph_width * 0.5)
-    - screen_up * (visible_height * 0.34 - graph_height * 0.5)
+    - screen_up * (visible_height * 0.47 - graph_height * 0.5)
 )
 origin = (panel_center
           - screen_right * ((gx0 + gx1) * 0.5 * graph_scale)

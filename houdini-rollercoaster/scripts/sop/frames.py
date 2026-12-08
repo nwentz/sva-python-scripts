@@ -83,6 +83,17 @@ for i, point in enumerate(points):
         up = up - tangent * up.dot(tangent)
         up = unit(up)
 
+    if point.attribValue("in_loop") > 0.5:
+        # Parallel transport accumulates a roll around a loop (the drifted
+        # loop has torsion), leaving the track on its side at the exit. Use
+        # the path's curvature normal inside the loop instead: it points to
+        # the loop centre, so the frame enters upright and leaves upright.
+        lo = max(0, i - 1)
+        hi = min(count - 1, i + 1)
+        normal = tangents[hi] - tangents[lo]
+        if normal.length() > 1.0e-9:
+            up = unit(normal)
+
     radius = point.attribValue("turn_radius")
     v2 = point.attribValue("v2")
     bank = 0.0
