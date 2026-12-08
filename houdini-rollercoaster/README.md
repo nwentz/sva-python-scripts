@@ -2,7 +2,7 @@
 
 A procedural, physics-based rollercoaster built in Houdini 22.0. The rails, cross ties, steel support towers, trees and three-car train are generated from a small JSON description of the route — hill heights, turn radii and two vertical loops — rather than modeled by hand. The cart's speed comes from an energy model, and its banking comes from the physics of a banked turn.
 
-**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 18.4 s, 1280x720, 24 fps (click to play/download). This video predates the latest biome and physics update; the rebuilt scene has a 20.9 s ride and is ready for re-render.
+**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 21.0 s, 1280x720, 24 fps, 504 frames (click to play/download). Rendered from the current scene with the enlarged biome and closer camera framing.
 
 ## What it does
 
@@ -13,7 +13,7 @@ A procedural, physics-based rollercoaster built in Houdini 22.0. The rails, cros
 5. **Validation paint.** Points with `v² <= 0` (stall) or where the bank clamp was active are painted red; everything else is green ([`scripts/sop/validation.py`](scripts/sop/validation.py)).
 6. **Speed graph.** Speed vs distance is built as Houdini geometry, with an orange marker driven by the same motion model as the cart. The plot is drawn on a dark, framed panel docked in the lower-right of the camera frame, so it is legible without overlapping the ride ([`scripts/sop/speed_graph.py`](scripts/sop/speed_graph.py), [`scripts/cart_motion.py`](scripts/cart_motion.py)).
 7. **Train animation.** Each frame integrates `ds = v·dt` along the track; a three-car train samples the position and frames at that distance and at trailing offsets ([`scripts/sop/cart.py`](scripts/sop/cart.py)).
-8. **Structure and biome.** Steel towers with diagonal lattice bracing are placed at even distances under the banked track. The forest is generated with SideFX Labs' Biome toolset: climate and soil attributes are evolved over a heightfield, then three plant species (broadleaf trees, shrubs and ferns) are scattered by viability and competition and instanced onto low-poly prototypes ([`scripts/sop/supports.py`](scripts/sop/supports.py), [`scripts/build.py`](scripts/build.py)).
+8. **Structure and biome.** Steel towers with diagonal lattice bracing are placed at even distances under the banked track. The forest is generated with SideFX Labs' Biome toolset: climate and soil attributes are evolved over a heightfield, then three plant species (broadleaf trees, shrubs and ferns) are scattered by viability and competition and instanced onto low-poly prototypes. Plants near the camera are filtered out so tall trees do not hide the ride ([`scripts/sop/supports.py`](scripts/sop/supports.py), [`scripts/sop/biome_points.py`](scripts/sop/biome_points.py), [`scripts/build.py`](scripts/build.py)).
 
 ## Results
 

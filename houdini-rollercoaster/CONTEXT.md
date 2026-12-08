@@ -40,9 +40,11 @@ relative to `$HIP`, which breaks if the file is saved elsewhere.
 5. The Labs Biome object scatters trees, shrubs and ferns over that hillside.
 6. `speed_graph.py` draws the speed plot on a dark bordered panel docked in
    the lower-right of the frame.
-7. Camera is a low three-quarter view with deliberate **overscan**
-   (`fit_h = tan_h / 0.78`, `fit_v = tan_v * 0.95`, elevation `0.38`), so the
-   track runs off-screen and the train enters/exits off-frame.
+7. Camera is a low, close three-quarter view with deliberate **overscan**
+   (`fit_h = tan_h / 0.32`, `fit_v = tan_v * 2.00`, elevation `0.08`), so the
+   coaster fills the frame and the track runs off-screen; the train enters and
+   exits off-frame. Plants near the camera are culled by `biome_points.py`
+   (camera X/Z injected by `build.py`) so tall trees do not occlude the ride.
 8. Lighting: distant sun, blue environment light, area fill, plus a
    `physical_sky` envlight for Mantra. Materials are `principledshader`
    PBR with **no emission** (all colour comes from `Cd` + lights).
@@ -177,13 +179,16 @@ toolset, not isolated trees scattered on a lawn.
 4. **Expanded clouds.** `make_sky.py` still uses Houdini Sky Field noise, but
    with larger element size and lower coverage threshold so the clouds spread
    across most of the sky.
-5. **Fog ridges** (`ridges.py`) and a brighter forest floor (`terrain.py`)
-   remain in place. OpenGL fog is blue-grey.
+5. The 3D fog ridges were removed: from the closer camera they rendered as a
+   dark green slab across the top of the frame. The cloud ridges in
+   `config/sky.png` provide the horizon instead. The terrain was enlarged to
+   350 m so the forest does not end inside the shot. OpenGL fog is blue-grey.
 
 Validation still passes: 307.074 m, 879 points, 0 stalls, 18 bank clamps,
 max bank 60 deg, work-energy error ~2e-5, peak 6.87 g, loop contact margin
 1.36 g. The start speed is now the real v0 = 4.00 m/s and a 4 g launch bug was
-fixed. The full animation has NOT been re-rendered/re-encoded.
+fixed. The full animation has been re-rendered and re-encoded (504 frames,
+21.0 s).
 
 Both loops now include a lateral drift (`geometry.loop_lateral_offset`, 3 m)
 so the descending rail exits beside the approach instead of passing through
@@ -217,8 +222,8 @@ larger offsets reduced loop-top contact below 1 g, so 3 m is the working value.
 
 ## 9. Open work / next steps
 
-1. Re-render all frames and re-encode `rollercoaster.mp4` when the biome is
-   signed off (CONTEXT.md §4.7 has the ffmpeg command).
+1. Done: all frames re-rendered and `rollercoaster.mp4` re-encoded (504
+   frames, 21.0 s).
 2. For photoreal stills, composite `config/sky.png` behind the white Mantra
    background in post instead of relying on camera background parameters.
 3. Optional: supply real mesh variants to `biome_plant_define` so the Labs
