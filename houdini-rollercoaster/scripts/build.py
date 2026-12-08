@@ -327,8 +327,11 @@ label(bio_scatter, "Viability-driven scatter with species competition")
 track_for_biome = merge_into(biome, "track_source", "/obj/track/OUT", (6.0, -4.0),
                              "Track centreline for plant clearance")
 
-def species_code(filename, species):
-    return sop_code(filename).replace("@@SPECIES@@", species)
+def species_code(filename, species, cam_x=0.0, cam_z=0.0):
+    return (sop_code(filename)
+            .replace("@@SPECIES@@", species)
+            .replace("@@CAM_X@@", str(float(cam_x)))
+            .replace("@@CAM_Z@@", str(float(cam_z))))
 
 # One prototype and one Copy to Points chain per species.
 biome_outputs = []
@@ -367,18 +370,6 @@ biome_out.setInput(0, biome_merge)
 biome_out.setPosition((12.0, -8.0))
 finish(biome, biome_out)
 
-# --- Distant fog-shrouded forest ridges behind the ride.
-ridges = obj.createNode("geo", "ridges")
-ridges.setPosition((-4.0, 13.0))
-label(ridges, "Layered distant ridges for aerial perspective")
-ridges_source = merge_into(ridges, "track_source", "/obj/track/OUT", (0.0, 0.0), "Reference")
-ridges_sop = python_sop(ridges, "build_ridges", "ridges.py", (3.0, 0.0),
-                        "Three hazy forested ridgelines", ridges_source)
-ridges_out = ridges.createNode("output", "OUT")
-ridges_out.setInput(0, ridges_sop)
-ridges_out.setPosition((6.0, 0.0))
-finish(ridges, ridges_out)
-
 # --- Cook the track and graph; the camera frames the ride, not the graph.
 for node in (control, resample, speed, frames, validation, graph_source, plot):
     cook(node)
@@ -403,7 +394,7 @@ focal = 38.0
 aperture = 36.0
 world_up = hou.Vector3(0.0, 1.0, 0.0)
 horizontal = hou.Vector3(-0.45, 0.0, -0.95).normalized()
-forward = -(horizontal + world_up * 0.38)
+forward = -(horizontal + world_up * 0.08)
 forward = forward.normalized()
 view_right = forward.cross(world_up).normalized()
 view_up = view_right.cross(forward).normalized()
@@ -414,8 +405,8 @@ tan_h = (aperture * 0.5) / focal
 tan_v = ((aperture * height / width) * 0.5) / focal
 # Deliberately overscan: the track runs past both edges of the frame so the
 # train arrives from off-screen instead of materialising inside the shot.
-fit_h = tan_h / 0.78
-fit_v = tan_v * 0.95
+fit_h = tan_h / 0.32
+fit_v = tan_v * 2.00
 ride_center = hou.Vector3(center_x, center_y, center_z)
 projected = []
 for point in positions:
@@ -456,6 +447,10 @@ camera.parm("ty").set(cam_pos.y())
 camera.parm("tz").set(cam_pos.z())
 camera.setWorldTransform(camera.buildLookatRotation(target, world_up))
 label(camera, "Low three-quarter shot; ride fills the frame, graph docked bottom-right")
+
+# The filter needs the final camera position to clear foreground plants.
+for species, _, filt, _ in biome_outputs:
+    filt.parm("python").set(species_code("biome_points.py", species, cam_pos.x(), cam_pos.z()))
 
 # --- Dock the boxed speed graph in the lower-right of the camera frame.
 rows = camera.worldTransform().asTupleOfTuples()
@@ -540,7 +535,7 @@ fill.parm("ty").set(span * 0.7)
 fill.parm("tz").set(center_z)
 
 for obj_node in (track, graph, rails, ties, supports, cart, ground,
-                 biome, ridges, sun, sky_light, env, fill):
+                 biome, sun, sky_light, env, fill):
     obj_node.setGenericFlag(hou.nodeFlag.Render, True)
 
 # --- Render node.
@@ -585,7 +580,7 @@ camera.parm("vm_bgenable").set(0)
 for node in (rails_source, rails_sop, ties_source, ties_sop,
              supports_source, supports_sop, cart_source, cart_sop,
              ground_source, ground_sop, hf, set_height, attrs, evolve,
-             bio_scatter, ridges_sop):
+             bio_scatter):
     cook(node)
 for _, proto, filt, copy in biome_outputs:
     cook(proto)

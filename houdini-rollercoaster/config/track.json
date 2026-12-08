@@ -58,9 +58,9 @@
     "ridge_layers": 3,
     "ridge_distance": 260.0,
     "ridge_color": [0.16, 0.25, 0.20],
-    "terrain_size": 250.0,
-    "terrain_rows": 110,
-    "terrain_cols": 110,
+    "terrain_size": 350.0,
+    "terrain_rows": 140,
+    "terrain_cols": 140,
     "haze_density": 0.0035
   },
   "render": {
@@ -112,3 +112,7 @@
     }
   ]
 }
+
+
+
+
