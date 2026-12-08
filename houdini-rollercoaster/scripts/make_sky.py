@@ -119,7 +119,9 @@ def build_sky(clouds, rng):
     zenith = np.array((66, 99, 142), dtype=np.float32)
     base = np.array((112, 145, 178), dtype=np.float32)
     horizon = np.array((198, 212, 220), dtype=np.float32)
-    gradient = smoothstep(0.0, 0.58, y)[..., None]
+    # Row 0 is the top of the image: the zenith belongs there, not at the
+    # bottom where the horizon blend takes over.
+    gradient = smoothstep(0.0, 0.58, 1.0 - y)[..., None]
     sky = zenith[None, None, :] * gradient + base[None, None, :] * (1.0 - gradient)
     h = smoothstep(0.42, 0.92, y)[..., None]
     sky = sky * (1.0 - h) + horizon[None, None, :] * h
