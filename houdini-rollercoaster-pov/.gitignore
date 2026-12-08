@@ -1,0 +1,20 @@
+# Houdini backups and caches
+*.hip.bak
+*.hipnc
+*.hip.*.bak
+*.sim
+*.pyc
+__pycache__/
+cache/
+
+# Generated render frames (the mp4 is committed)
+render/
+*.png
+*.exr
+*.jpg
+!config/sky.png
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.tmp
