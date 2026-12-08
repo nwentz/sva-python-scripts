@@ -44,8 +44,9 @@ horizontal_v = hou.Vector3(0.0, 0.0, 1.0)
 
 previous = None
 towers = 0
-for i in range(count):
-    distance = (i + 0.5) * spacing
+for i in range(count + 1):
+    # Include both ends so the first and last pieces of track are supported.
+    distance = i * spacing
     index = max(0, bisect.bisect_right(distances, distance) - 1)
     index = min(index, len(points) - 1)
     point = points[index]
