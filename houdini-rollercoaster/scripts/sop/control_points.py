@@ -111,12 +111,13 @@ for segment in cfg["route"]:
         dx, dz = math.cos(heading), math.sin(heading)
         left = (dz, -dx)
         drift = float(cfg["geometry"]["loop_lateral_offset"])
+        vertical = float(cfg["geometry"].get("loop_vertical_scale", 1.0))
         for i in range(count):
             theta = 2.0 * math.pi * i / float(count)
             shift = drift * theta / (2.0 * math.pi)
             control.append((
                 x + dx * radius * math.sin(theta) + left[0] * shift,
-                bottom + radius * (1.0 - math.cos(theta)),
+                bottom + radius * vertical * (1.0 - math.cos(theta)),
                 z + dz * radius * math.sin(theta) + left[1] * shift,
             ))
             radii.append(0.0)
