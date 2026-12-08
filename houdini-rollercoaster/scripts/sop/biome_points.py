@@ -42,7 +42,8 @@ for point in src.points():
     # Plants close to the camera would loom in front of the coaster.
     if math.hypot(pos.x() - CAM_X, pos.z() - CAM_Z) < CAM_CLEAR:
         continue
-    if any(math.hypot(pos.x() - p.x(), pos.z() - p.z()) < 10.0 for p in samples):
+    clear = 25.0 if SPECIES == "BroadleafTree" else 10.0
+    if any(math.hypot(pos.x() - p.x(), pos.z() - p.z()) < clear for p in samples):
         continue
     out = geo.createPoint()
     out.setPosition(pos)
