@@ -595,16 +595,15 @@ for _, proto, filt, copy in biome_outputs:
 duration = cart_motion.total_time(validation.geometry())
 fps = float(cfg["constants"]["fps"])
 end_frame = int(math.ceil(duration * fps)) + 2
-rop.parm("trange").set(1)
-rop.parm("f1").set(1)
-rop.parm("f2").set(end_frame)
-gl_rop.parm("trange").set(1)
-gl_rop.parm("f1").set(1)
-gl_rop.parm("f2").set(end_frame)
-try:
-    hou.setFrameRange(1, end_frame)
-except AttributeError:
-    pass
+for render_rop in (rop, gl_rop):
+    render_rop.parm("trange").set(1)
+    for parm_name, value in (("f1", 1), ("f2", end_frame)):
+        parm = render_rop.parm(parm_name)
+        # The ifd ROP ships $FSTART/$FEND expressions: a plain set() is
+        # overwritten by the expression, so remove it first.
+        parm.deleteAllKeyframes()
+        parm.set(value)
+hou.playbar.setFrameRange(1, end_frame)
 hou.setFrame(1)
 
 os.makedirs(os.path.dirname(HIP_PATH), exist_ok=True)
