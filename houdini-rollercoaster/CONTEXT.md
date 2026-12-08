@@ -40,11 +40,14 @@ relative to `$HIP`, which breaks if the file is saved elsewhere.
 5. The Labs Biome object scatters trees, shrubs and ferns over that hillside.
 6. `speed_graph.py` draws the speed plot on a dark bordered panel docked in
    the lower-right of the frame.
-7. Camera is a low, close three-quarter view with deliberate **overscan**
-   (`fit_h = tan_h / 0.32`, `fit_v = tan_v * 2.00`, elevation `0.08`), so the
-   coaster fills the frame and the track runs off-screen; the train enters and
-   exits off-frame. Plants near the camera are culled by `biome_points.py`
-   (camera X/Z injected by `build.py`) so tall trees do not occlude the ride.
+7. Camera is a ground-level, **looking-up** three-quarter view: elevation is
+   negative (`forward = -(horizontal - world_up*0.22)`) and the camera height
+   is clamped to terrain + 2.5 m so it never sinks into the hillside. Framing
+   uses `fit_h = tan_h / 0.31` and `fit_v = tan_v * 1.85`, making the first loop
+   dominate the shot like the reference. Trees are cleared within 25 m of the
+   track (10 m for small plants) and near the camera, so they do not block the
+   first loop. The speed graph was shrunk and lowered to stay clear of the
+   second loop.
 8. Lighting: distant sun, blue environment light, area fill, plus a
    `physical_sky` envlight for Mantra. Materials are `principledshader`
    PBR with **no emission** (all colour comes from `Cd` + lights).

@@ -2,7 +2,7 @@
 
 A procedural, physics-based rollercoaster built in Houdini 22.0. The rails, cross ties, steel support towers, trees and three-car train are generated from a small JSON description of the route — hill heights, turn radii and two vertical loops — rather than modeled by hand. The cart's speed comes from an energy model, and its banking comes from the physics of a banked turn.
 
-**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 20.4 s, 1280x720, 24 fps, 490 frames (click to play/download). Rendered from the current scene with taller loops, a smaller train, an enlarged biome and closer camera framing.
+**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 20.4 s, 1280x720, 24 fps, 490 frames (click to play/download). Rendered from a low, looking-up camera that makes the first loop tower over the frame; trees along the sightline are cleared.
 
 ## What it does
 
