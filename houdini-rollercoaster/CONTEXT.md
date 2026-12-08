@@ -229,6 +229,12 @@ as tall as the reference; the extra drop energy keeps loop contact at 1.46 g.
    uses the curvature normal, which points to the loop centre, so the track
    enters and exits upright. `supports.py` also places towers at both ends;
    36 towers now cover every non-loop section at ~7 m spacing.
+7. **Continuous frames.** The clamped bank used to drop from 60° to 0 within
+   one 0.35 m sample, and the loop-frame fix switched just as abruptly. Both
+   are now blended over a few metres in `frames.py`: applied bank is a moving
+   average of the clamped bank and the loop normal is blended by `in_loop`.
+   The worst up-vector change between neighbours fell from 60° to ~10°, and
+   the POV camera's largest per-frame step fell from 1.35 m to 0.89 m.
 
 ## 9. Open work / next steps
 
