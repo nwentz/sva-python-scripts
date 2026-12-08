@@ -68,6 +68,10 @@ def add_box(geo, center, tangent, up, side, length, width, height,
 
 def add_cylinder(geo, center, axis, u, v, radius, half_length,
                  material, attrib, color=None, a_color=None, segments=8):
+    # Outward winding needs a right-handed (u, v, axis) basis. Some callers
+    # pass (X, Z) for a Y axis, which would otherwise face the faces inward.
+    if u.cross(v).dot(axis) < 0.0:
+        v = -v
     rings = []
     for sign in (-1, 1):
         ring = []
@@ -86,6 +90,8 @@ def add_cylinder(geo, center, axis, u, v, radius, half_length,
 
 def add_cone(geo, base_center, axis, u, v, radius, height,
              material, attrib, color=None, a_color=None, segments=8):
+    if u.cross(v).dot(axis) < 0.0:
+        v = -v
     base = []
     for k in range(segments):
         angle = 2.0 * math.pi * k / segments
