@@ -68,6 +68,32 @@ a_bank = geo.addAttrib(hou.attribType.Point, "bank", 0.0)
 a_bank_deg = geo.addAttrib(hou.attribType.Point, "bank_deg", 0.0)
 a_raw_bank = geo.addAttrib(hou.attribType.Point, "bank_raw_deg", 0.0)
 
+# Raw demanded bank and the clamped value at every point. A clamped bank
+# used to switch from 60 deg to 0 between two 0.35 m samples, twisting the
+# rails and the POV camera in a single frame; the applied bank is blended
+# over a few metres instead.
+raw_banks = []
+for point in points:
+    radius = point.attribValue("turn_radius")
+    v2 = point.attribValue("v2")
+    raw = 0.0
+    applied = 0.0
+    if abs(radius) > 1.0e-6 and v2 > 0.0:
+        magnitude = math.atan2(v2, gravity * abs(radius))
+        # Positive radius is a left turn; roll the up vector toward the
+        # inside, which is a negative rotation about the tangent.
+        raw = -math.copysign(1.0, radius) * magnitude
+        applied = max(-bank_limit, min(bank_limit, raw))
+    raw_banks.append((raw, applied))
+
+window = 13  # about 4.5 m at the 0.35 m resample spacing
+half = window // 2
+banks = []
+for i in range(count):
+    lo = max(0, i - half)
+    hi = min(count, i + half + 1)
+    banks.append(sum(raw_banks[j][1] for j in range(lo, hi)) / float(hi - lo))
+
 max_bank_seen = 0.0
 max_raw_seen = 0.0
 over_bank = 0
@@ -83,27 +109,21 @@ for i, point in enumerate(points):
         up = up - tangent * up.dot(tangent)
         up = unit(up)
 
-    if point.attribValue("in_loop") > 0.5:
-        # Parallel transport accumulates a roll around a loop (the drifted
-        # loop has torsion), leaving the track on its side at the exit. Use
-        # the path's curvature normal inside the loop instead: it points to
-        # the loop centre, so the frame enters upright and leaves upright.
+    # Parallel transport accumulates a roll around a drifted loop, leaving
+    # the track on its side at the exit. Inside a loop use the curvature
+    # normal, blended in and out over the in_loop flag so there is no snap.
+    flag = point.attribValue("in_loop")
+    if flag > 0.05:
+        t = min(1.0, max(0.0, (flag - 0.1) / 0.7))
+        weight = t * t * (3.0 - 2.0 * t)
         lo = max(0, i - 1)
         hi = min(count - 1, i + 1)
         normal = tangents[hi] - tangents[lo]
         if normal.length() > 1.0e-9:
-            up = unit(normal)
+            up = unit(up * (1.0 - weight) + normal * weight)
 
-    radius = point.attribValue("turn_radius")
-    v2 = point.attribValue("v2")
-    bank = 0.0
-    raw_bank = 0.0
-    if abs(radius) > 1.0e-6 and v2 > 0.0:
-        magnitude = math.atan2(v2, gravity * abs(radius))
-        # Positive radius is a left turn; roll the up vector toward the inside
-        # (the left side), which is a negative rotation about the tangent.
-        raw_bank = -math.copysign(1.0, radius) * magnitude
-        bank = max(-bank_limit, min(bank_limit, raw_bank))
+    raw_bank, _ = raw_banks[i]
+    bank = banks[i]
 
     side = unit(up.cross(tangent))  # points left
     banked_up = rotate_about(up, tangent, bank)
