@@ -101,23 +101,29 @@ for segment in cfg["route"]:
         # hairpin at the junction that would flip the transported frame.
         heading -= sign * sweep
     elif kind == "loop":
-        # A vertical circle in the current direction of travel. It returns to
-        # the same plan position and heading, but reaches height + 2*radius.
+        # A vertical circle in the current direction of travel, with a slow
+        # lateral drift so it exits beside the approach instead of running
+        # the descending rail back through the incoming track at the bottom.
         radius = float(segment["radius"])
         bottom = float(segment["height"])
         arc = 2.0 * math.pi * radius
         count = max(12, int(math.ceil(arc / spacing)))
         dx, dz = math.cos(heading), math.sin(heading)
+        left = (dz, -dx)
+        drift = float(cfg["geometry"]["loop_lateral_offset"])
         for i in range(count):
             theta = 2.0 * math.pi * i / float(count)
+            shift = drift * theta / (2.0 * math.pi)
             control.append((
-                x + dx * radius * math.sin(theta),
+                x + dx * radius * math.sin(theta) + left[0] * shift,
                 bottom + radius * (1.0 - math.cos(theta)),
-                z + dz * radius * math.sin(theta),
+                z + dz * radius * math.sin(theta) + left[1] * shift,
             ))
             radii.append(0.0)
             loop_flags.append(1.0)
-        # x and z are unchanged after a full circle; heading is unchanged too.
+        # Heading is unchanged, but the exit is offset sideways from the entry.
+        x += left[0] * drift
+        z += left[1] * drift
     else:
         raise ValueError("unknown route kind: %s" % kind)
 
