@@ -61,7 +61,12 @@ count = len(positions)
 if count < 2:
     raise ValueError("frames need at least two points")
 
-tangents = []
+# A central difference over one 0.35 m sample gives a tangent that wobbles
+# by a few degrees between neighbours, especially in the loops. Smoothing
+# raw tangents with a wide stencil does not work: across a 180 deg loop the
+# vectors oppose each other and cancel. Instead, align each neighbour to the
+# current tangent before averaging, so the direction is always preserved.
+raw_tangents = []
 for i in range(count):
     if i == 0:
         delta = positions[1] - positions[0]
@@ -69,7 +74,15 @@ for i in range(count):
         delta = positions[-1] - positions[-2]
     else:
         delta = positions[i + 1] - positions[i - 1]
-    tangents.append(unit(delta))
+    raw_tangents.append(unit(delta))
+
+tangents = [raw_tangents[0]]
+for i in range(1, count):
+    aligned = []
+    for j in (i - 1, i, min(i + 1, count - 1)):
+        vec = raw_tangents[j]
+        aligned.append(vec if vec.dot(tangents[-1]) >= 0.0 else -vec)
+    tangents.append(unit(aligned[0] * 0.25 + aligned[1] * 0.5 + aligned[2] * 0.25))
 
 world_up = hou.Vector3(0.0, 1.0, 0.0)
 first_up = world_up - tangents[0] * tangents[0].dot(world_up)

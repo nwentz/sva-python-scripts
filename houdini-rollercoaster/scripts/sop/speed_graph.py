@@ -28,8 +28,10 @@ track = hou.pwd().inputs()[0].geometry()
 
 samples = []
 for point in sorted(track.points(), key=lambda p: p.attribValue("dist")):
+    if point.attribValue("dist") > cart_motion.LOOP_DISTANCE:
+        break
     samples.append((point.attribValue("dist"), point.attribValue("speed") * scale, 0.0))
-length = track.floatAttribValue("L")
+length = samples[-1][0] if samples else track.floatAttribValue("L")
 y_max = max(s[1] for s in samples) * 1.1
 marker_dist = cart_motion.distance_at_frame(
     track, int(round(hou.frame())), float(cfg["constants"]["fps"])

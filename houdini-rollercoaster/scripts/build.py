@@ -431,9 +431,7 @@ visible_height = 2.0 * distance * tan_v
 # is reserved for the graph inset.
 aim = ride_center + view_right * u_mid + view_up * (v_mid - visible_height * 0.04)
 
-# The overview shot is deliberately locked. Refining the centreline changes
-# its bounding box by centimetres; without these constants the fit above would
-# move the camera and alter the perspective. These are the original values.
+# Lock the overview shot: track edits must not move the camera or the graph.
 LOCKED_AIM = (73.83243917809263, 10.734967367298395, -50.937072846248896)
 LOCKED_CAM = (12.665093667195144, 65.03146988318687, -180.06813559147693)
 aim = hou.Vector3(*LOCKED_AIM)
@@ -499,7 +497,6 @@ graph_matrix = hou.Matrix4((
 ))
 graph.setWorldTransform(graph_matrix)
 
-# Keep the docked graph exactly where it was in the original overview shot.
 graph.setWorldTransform(hou.Matrix4((
     (-0.016396835637138358, 0.0, 0.00776692214390764, 0.0),
     (0.002758948690896511, 0.01696010952243467, 0.00582444723633708, 0.0),
@@ -549,7 +546,13 @@ fill.parm("tx").set(center_x)
 fill.parm("ty").set(span * 0.7)
 fill.parm("tz").set(center_z)
 
-for obj_node in (track, graph, rails, ties, supports, cart, ground,
+# The track object holds the validation centreline, painted green as a
+# diagnostic. Other objects merge it as a geometry reference, but rendering it
+# leaves a stray green line through the rails. Keep it cookable, never render it.
+track.setGenericFlag(hou.nodeFlag.Render, False)
+for child in track.children():
+    child.setGenericFlag(hou.nodeFlag.Render, False)
+for obj_node in (graph, rails, ties, supports, cart, ground,
                  biome, sun, sky_light, env, fill):
     obj_node.setGenericFlag(hou.nodeFlag.Render, True)
 
@@ -560,6 +563,7 @@ rop = hou.node("/out").createNode("ifd", "mantra")
 rop.setPosition((0.0, 0.0))
 rop.parm("camera").set(camera.path())
 rop.parm("vm_picture").set(os.path.join(render_dir, "frame.$F4.png").replace("\\", "/"))
+rop.parm("excludeobject").set(track.path())
 mantra_samples = int(cfg["render"]["mantra_samples"])
 rop.parm("vm_samplesx").set(mantra_samples)
 rop.parm("vm_samplesy").set(mantra_samples)
@@ -570,6 +574,10 @@ gl_rop = hou.node("/out").createNode("opengl", "opengl")
 gl_rop.setPosition((0.0, -4.0))
 gl_rop.parm("camera").set(camera.path())
 gl_rop.parm("picture").set(os.path.join(render_dir, "frame.$F4.png").replace("\\", "/"))
+# vobjects='*' ignores object-level render flags, so explicitly exclude the
+# diagnostic track centreline (the stray green line through the rails).
+gl_rop.parm("excludeobjects").set(track.path())
+gl_rop.parm("vobjects").set("* ^%s/OUT" % track.path())
 gl_rop.parm("shadingmode").set("smooth")  # shaded geometry, not hidden-line
 gl_rop.parm("usetextures").set(1)
 gl_rop.parm("hqlighting").set(1)

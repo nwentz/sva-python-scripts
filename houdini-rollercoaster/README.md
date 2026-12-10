@@ -2,7 +2,7 @@
 
 A procedural, physics-based rollercoaster built in Houdini 22.0. The rails, cross ties, steel support towers, trees and three-car train are generated from a small JSON description of the route — hill heights, turn radii and two vertical loops — rather than modeled by hand. The cart's speed comes from an energy model, and its banking comes from the physics of a banked turn.
 
-**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 20.46 s, 1280x720, 24 fps, 491 frames (click to play/download). Plain overview of the whole ride from an elevated three-quarter camera, with the full track supported.
+**Video:** [rollercoaster.mp4](rollercoaster.mp4) — 19.79 s, 1280x720, 24 fps, 475 frames (click to play/download). The train loops forever, restarting at the station with the original launch speed. Plain overview of the whole ride from an elevated three-quarter camera, with the full track supported.
 
 ## What it does
 
@@ -19,7 +19,7 @@ A procedural, physics-based rollercoaster built in Houdini 22.0. The rails, cros
 
 See [`reports/validation.md`](reports/validation.md) for the full report. Summary:
 
-- Track length: **322.158 m**, 922 evenly spaced points, ride time **20.36 s** (491 frames at 24 fps).
+- Track length: **322.158 m**, 922 evenly spaced points, lap time **19.70 s** (475 frames at 24 fps). The final runout is trimmed so the loop closes while track is still visible ahead.
 - No stalls; no applied bank exceeds 60°.
 - Energy model matches the stored attribute to within float32 precision (1.5e-5).
 - 16 points demanded more than 60° of bank and were clamped. They are painted red on purpose: that is the "looks wrong" diagnostic from the plan. The applied geometry stays inside the limit.

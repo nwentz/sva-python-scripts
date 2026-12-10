@@ -2,9 +2,9 @@
 
 A rider's-eye-view version of the procedural rollercoaster. This is a **separate project folder**: the overview scene, its `.hip` and `rollercoaster.mp4` in `../houdini-rollercoaster` are unchanged.
 
-`hip/rollercoaster_pov.hip` contains a `pov_camera` keyframed on every frame (1–491). It samples the same centreline, shared frames and motion model as the train, so the camera sits at the lead rider's eye height and rolls with the track — including through both loops. The train and speed-graph objects are hidden in this scene so nothing floats in front of the lens. Bank and loop-frame transitions are blended over a few metres, so the camera moves smoothly instead of snapping at turn and loop exits.
+`hip/rollercoaster_pov.hip` contains a `pov_camera` keyframed on every frame (1–475). It samples the same centreline, shared frames and motion model as the train, so the camera sits at the lead rider's eye height and rolls with the track — including through both loops. The train and speed-graph objects are hidden in this scene so nothing floats in front of the lens. Bank and loop-frame transitions are blended over a few metres, so the camera moves smoothly instead of snapping at turn and loop exits.
 
-**Video:** [rollercoaster_pov.mp4](rollercoaster_pov.mp4) — 20.46 s, 1280×720, 24 fps, 491 frames.
+**Video:** [rollercoaster_pov.mp4](rollercoaster_pov.mp4) — 19.79 s, 1280×720, 24 fps, 475 frames. The ride loops forever: the camera wraps back to the start with the original launch speed, so the video can be played on repeat.
 
 The rails are continuous swept beams from the shared frames, so there are no exposed box ends at loop and bank transitions; loop and turn frames are blended over roughly 8 m to keep the camera roll smooth.
 

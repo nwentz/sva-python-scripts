@@ -534,7 +534,13 @@ fill.parm("tx").set(center_x)
 fill.parm("ty").set(span * 0.7)
 fill.parm("tz").set(center_z)
 
-for obj_node in (track, graph, rails, ties, supports, cart, ground,
+# The track object holds the validation centreline, painted green as a
+# diagnostic. Other objects merge it as a geometry reference, but rendering it
+# leaves a stray green line through the rails. Keep it cookable, never render it.
+track.setGenericFlag(hou.nodeFlag.Render, False)
+for child in track.children():
+    child.setGenericFlag(hou.nodeFlag.Render, False)
+for obj_node in (graph, rails, ties, supports, cart, ground,
                  biome, sun, sky_light, env, fill):
     obj_node.setGenericFlag(hou.nodeFlag.Render, True)
 
@@ -545,6 +551,7 @@ rop = hou.node("/out").createNode("ifd", "mantra")
 rop.setPosition((0.0, 0.0))
 rop.parm("camera").set(camera.path())
 rop.parm("vm_picture").set(os.path.join(render_dir, "frame.$F4.png").replace("\\", "/"))
+rop.parm("excludeobject").set(track.path())
 mantra_samples = int(cfg["render"]["mantra_samples"])
 rop.parm("vm_samplesx").set(mantra_samples)
 rop.parm("vm_samplesy").set(mantra_samples)
@@ -555,6 +562,10 @@ gl_rop = hou.node("/out").createNode("opengl", "opengl")
 gl_rop.setPosition((0.0, -4.0))
 gl_rop.parm("camera").set(camera.path())
 gl_rop.parm("picture").set(os.path.join(render_dir, "frame.$F4.png").replace("\\", "/"))
+# vobjects='*' ignores object-level render flags, so explicitly exclude the
+# diagnostic track centreline (the stray green line through the rails).
+gl_rop.parm("excludeobjects").set(track.path())
+gl_rop.parm("vobjects").set("* ^%s/OUT" % track.path())
 gl_rop.parm("shadingmode").set("smooth")  # shaded geometry, not hidden-line
 gl_rop.parm("usetextures").set(1)
 gl_rop.parm("hqlighting").set(1)
