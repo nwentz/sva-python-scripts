@@ -29,19 +29,24 @@ material = fg.material_attrib(geo)
 a_color = fg.color_attrib(geo)
 rail_material = "/obj/materials/rail"
 
+# One continuous swept beam per rail.  The old version laid down a 2 m box at
+# every 0.35 m sample; wherever the shared frames twisted through a loop or a
+# bank transition the boxes no longer lined up, leaving the jagged "cut off"
+# ends that made the ride look broken in the POV.  Stitching a ring-to-ring
+# sweep removes those seams entirely.
+size = radius * 1.4
 for sign in (-1.0, 1.0):
     for lift in (0.0, -0.55):
-        points = []
+        centers, ups, sides = [], [], []
         for point in track.points():
             position = fg.v3(point.position())
             up = fg.v3(point.attribValue("up"))
             side = fg.v3(point.attribValue("side"))
-            tangent = fg.v3(point.attribValue("tangent"))
-            center = (position + side * (sign * gauge * 0.5)
-                      + up * (height + lift))
-            fg.add_box(geo, center, tangent, up, side,
-                       2.0, radius * 1.4, radius * 1.4,
-                       rail_material, material, color, a_color)
-            points.append(center)
+            centers.append(position + side * (sign * gauge * 0.5)
+                           + up * (height + lift))
+            ups.append(up)
+            sides.append(side)
+        fg.add_rectangular_sweep(geo, centers, ups, sides, size, size,
+                                 rail_material, material, color, a_color)
 
 geo.addAttrib(hou.attribType.Global, "rail_count", 4)

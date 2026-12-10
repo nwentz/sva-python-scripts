@@ -120,6 +120,33 @@ def add_beam(geo, start, end, radius, material, attrib,
                  length * 0.5, material, attrib, color, a_color, segments)
 
 
+def add_rectangular_sweep(geo, centers, ups, sides, width, height,
+                          material, attrib, color=None, a_color=None):
+    """Continuous square-section rail swept along a frame path.
+
+    Unlike a row of overlapping boxes, consecutive rings are stitched together,
+    so there are no exposed box ends ("cut off points") where the frames twist
+    through a loop or a bank transition.
+    """
+    rings = []
+    corners = ((1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0))
+    for center, up, side in zip(centers, ups, sides):
+        ring = []
+        for lateral, vertical in corners:
+            position = (center + side * (lateral * width * 0.5)
+                        + up * (vertical * height * 0.5))
+            ring.append(add_point(geo, position, color, a_color))
+        rings.append(ring)
+    for ring0, ring1 in zip(rings, rings[1:]):
+        for k in range(4):
+            k2 = (k + 1) % 4
+            add_poly(geo, [ring0[k], ring0[k2], ring1[k2], ring1[k]],
+                     material, attrib)
+    # Start cap faces back along the path, end cap faces on.
+    add_poly(geo, list(reversed(rings[0])), material, attrib)
+    add_poly(geo, rings[-1], material, attrib)
+
+
 def add_tube_path(geo, centers, ups, sides, radius, material, attrib,
                   color=None, a_color=None, segments=6):
     previous = None

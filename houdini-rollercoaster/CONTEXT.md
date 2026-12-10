@@ -238,8 +238,8 @@ as tall as the reference; the extra drop energy keeps loop contact at 1.46 g.
 
 ## 9. Open work / next steps
 
-1. Done: all frames re-rendered and `rollercoaster.mp4` re-encoded (490
-   frames, 20.4 s).
+1. Done: all frames re-rendered and `rollercoaster.mp4` re-encoded (491
+   frames, 20.46 s).
 2. For photoreal stills, composite `config/sky.png` behind the white Mantra
    background in post instead of relying on camera background parameters.
 3. Optional: supply real mesh variants to `biome_plant_define` so the Labs
@@ -247,3 +247,29 @@ as tall as the reference; the extra drop energy keeps loop contact at 1.46 g.
    separate Copy to Points chains used here.
 4. Copy changed files into `C:\Users\nwentz\Documents\sva-python-scripts\houdini-rollercoaster`
    and commit to `A8-Research-Project-2`.
+
+## 10. Track consistency / cut-off fix (current)
+
+The POV and overview projects now build byte-identical centreline geometry
+(922 points, 322.158 m) from the same config and SOP code. The jagged "cut
+off" rail ends visible in the POV came from `rails.py` laying a 2 m box at
+each 0.35 m sample; at loop/bank transitions the boxes no longer lined up.
+`frame_geometry.add_rectangular_sweep()` now stitches ring-to-ring into one
+continuous rail, with no exposed seams.
+
+Smoothness changes (all in the shared SOPs, applied to both projects):
+
+- `control_points.py`: monotone cubic Hermite height knots replace the
+  piecewise-linear profile; loops get twice the control-point density. This
+  removed the sharp curvature spike at the second hill crest.
+- `frames.py`: the loop-normal blend is smoothed over ~8.75 m, the applied
+  bank over ~16.8 m, and the up field over ~6 m. The largest up-vector step
+  fell from 10.5 deg to 7.5 deg per 0.35 m sample and the largest bank step
+  from 4.6 deg to 2.3 deg. Worst POV camera rotation step is ~14 deg/frame.
+- Overview camera and speed-graph transforms are locked to their original
+  values in `build.py` (the fit no longer follows the centreline bbox), so
+  the overview perspective is unchanged to floating-point precision.
+
+Validation still passes: 0 stalls, 16 clamped bank points, max bank 57.76
+deg, loop contact 1.67 g, work-energy error 2.03e-05. Both mp4s were
+re-rendered and re-encoded (491 frames, 24 fps, 1280x720).

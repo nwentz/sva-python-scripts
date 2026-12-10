@@ -32,14 +32,43 @@ def rotate_y(vec, angle):
     return (x * c + z * s, y, -x * s + z * c)
 
 
-def height_at(knots, t):
-    """Piecewise-linear height from [(fraction, height), ...]."""
+def height_slopes(knots):
+    """Monotone cubic slopes: continuous height *and* continuous grade.
+
+    Piecewise-linear knots made the spline curvature jump at every hill
+    crest, which showed up as a sharp kink in the POV. Fritsch-Carlson slope
+    limiting keeps each hill monotonic while flattening the crests and
+    valleys, so the sampled centreline stays smooth.
+    """
+    n = len(knots)
+    secants = [(knots[i + 1][1] - knots[i][1])
+               / (knots[i + 1][0] - knots[i][0]) for i in range(n - 1)]
+    slopes = [0.0] * n
+    slopes[0], slopes[-1] = secants[0], secants[-1]
+    for i in range(1, n - 1):
+        if secants[i - 1] * secants[i] <= 0.0:
+            slopes[i] = 0.0
+            continue
+        h_prev = knots[i][0] - knots[i - 1][0]
+        h_next = knots[i + 1][0] - knots[i][0]
+        w1, w2 = 2.0 * h_next + h_prev, h_next + 2.0 * h_prev
+        slopes[i] = (w1 + w2) / (w1 / secants[i - 1] + w2 / secants[i])
+    return slopes
+
+
+def height_at(knots, t, slopes):
+    """Monotone cubic Hermite height from [(fraction, height), ...]."""
     if t <= knots[0][0]:
         return knots[0][1]
-    for (t0, h0), (t1, h1) in zip(knots, knots[1:]):
+    for i, ((t0, h0), (t1, h1)) in enumerate(zip(knots, knots[1:])):
         if t <= t1:
-            f = (t - t0) / (t1 - t0) if t1 > t0 else 0.0
-            return h0 + (h1 - h0) * f
+            dt = t1 - t0
+            s = (t - t0) / dt if dt > 0.0 else 0.0
+            s2, s3 = s * s, s * s * s
+            return ((2.0 * s3 - 3.0 * s2 + 1.0) * h0
+                    + (s3 - 2.0 * s2 + s) * dt * slopes[i]
+                    + (-2.0 * s3 + 3.0 * s2) * h1
+                    + (s3 - s2) * dt * slopes[i + 1])
     return knots[-1][1]
 
 
@@ -67,18 +96,20 @@ for segment in cfg["route"]:
     kind = segment["kind"]
     if kind == "straight":
         knots = segment["heights"]
+        slopes = height_slopes(knots)
         length = float(segment["length"])
         count = max(2, int(math.ceil(length / spacing)))
         dx, dz = math.cos(heading), math.sin(heading)
         for i in range(count):
             t = i / float(count)
-            control.append((x + dx * length * t, height_at(knots, t), z + dz * length * t))
+            control.append((x + dx * length * t, height_at(knots, t, slopes), z + dz * length * t))
             radii.append(0.0)
             loop_flags.append(0.0)
         x += dx * length
         z += dz * length
     elif kind == "turn":
         knots = segment["heights"]
+        slopes = height_slopes(knots)
         radius = float(segment["radius"])
         sweep = math.radians(float(segment["degrees"]))
         sign = 1.0 if segment["direction"] == "left" else -1.0
@@ -91,7 +122,7 @@ for segment in cfg["route"]:
         for i in range(count):
             t = i / float(count)
             rx, _, rz = rotate_y((ox, 0.0, oz), sign * sweep * t)
-            control.append((cx + rx, height_at(knots, t), cz + rz))
+            control.append((cx + rx, height_at(knots, t, slopes), cz + rz))
             radii.append(sign * radius)
             loop_flags.append(0.0)
         rx, _, rz = rotate_y((ox, 0.0, oz), sign * sweep)
@@ -107,7 +138,9 @@ for segment in cfg["route"]:
         radius = float(segment["radius"])
         bottom = float(segment["height"])
         arc = 2.0 * math.pi * radius
-        count = max(12, int(math.ceil(arc / spacing)))
+        # Loops are the tightest curvature in the ride: sample them twice as
+        # densely as straights so the Catmull-Rom fit does not cut corners.
+        count = max(24, int(math.ceil(arc / (spacing * 0.5))))
         dx, dz = math.cos(heading), math.sin(heading)
         left = (dz, -dx)
         drift = float(cfg["geometry"]["loop_lateral_offset"])

@@ -4,6 +4,10 @@ Parallel transport keeps the up vector from flipping along the spline. Banking
 is then applied as a roll about the tangent, using tan(bank) = v^2/(g*r) and a
 hard clamp. Every downstream surface (rails, ties, cart) reads these same
 `tangent`, `up` and `side` attributes, so there is only one source of twist.
+
+The transported up vector is blended with the loop curvature normal over a
+wide window and then lightly smoothed.  This keeps the roll rate low enough
+that swept rails and the POV camera never snap at a loop or turn boundary.
 """
 
 import math
@@ -40,6 +44,18 @@ def rotate_about(vec, axis, angle):
     )
 
 
+def moving_average(values, radius):
+    """Centred weighted average; triangular weights keep the ends stable."""
+    result = []
+    for i in range(len(values)):
+        lo, hi = max(0, i - radius), min(len(values), i + radius + 1)
+        total = sum(values[j] * (radius + 1 - abs(i - j))
+                    for j in range(lo, hi))
+        weight = sum(radius + 1 - abs(i - j) for j in range(lo, hi))
+        result.append(total / weight if weight > 0.0 else values[i])
+    return result
+
+
 positions = [hou.Vector3(point.position()) for point in points]
 count = len(positions)
 if count < 2:
@@ -71,7 +87,7 @@ a_raw_bank = geo.addAttrib(hou.attribType.Point, "bank_raw_deg", 0.0)
 # Raw demanded bank and the clamped value at every point. A clamped bank
 # used to switch from 60 deg to 0 between two 0.35 m samples, twisting the
 # rails and the POV camera in a single frame; the applied bank is blended
-# over a few metres instead.
+# over several metres instead.
 raw_banks = []
 for point in points:
     radius = point.attribValue("turn_radius")
@@ -86,17 +102,16 @@ for point in points:
         applied = max(-bank_limit, min(bank_limit, raw))
     raw_banks.append((raw, applied))
 
-window = 13  # about 4.5 m at the 0.35 m resample spacing
-half = window // 2
-banks = []
-for i in range(count):
-    lo = max(0, i - half)
-    hi = min(count, i + half + 1)
-    banks.append(sum(raw_banks[j][1] for j in range(lo, hi)) / float(hi - lo))
+clamped = [value for _, value in raw_banks]
+banks = moving_average(clamped, 24)  # ~16.8 m at the 0.35 m resample spacing
 
-max_bank_seen = 0.0
-max_raw_seen = 0.0
-over_bank = 0
+# Widen the loop-frame transition: the raw in_loop flag ramps over roughly
+# 2.5 m, which rolled the rails up to 10 deg per sample at a loop entrance.
+loop_flags = [float(point.attribValue("in_loop")) for point in points]
+smoothed_flags = moving_average(loop_flags, 12)  # ~8.75 m of extra blend
+
+# First pass: parallel transport, then blend in the loop curvature normal.
+raw_ups = []
 for i, point in enumerate(points):
     tangent = tangents[i]
     if i > 0:
@@ -111,8 +126,9 @@ for i, point in enumerate(points):
 
     # Parallel transport accumulates a roll around a drifted loop, leaving
     # the track on its side at the exit. Inside a loop use the curvature
-    # normal, blended in and out over the in_loop flag so there is no snap.
-    flag = point.attribValue("in_loop")
+    # normal, which points to the loop centre, so the track enters and exits
+    # upright. The wide blend removes the visible snap at the boundary.
+    flag = smoothed_flags[i]
     if flag > 0.05:
         t = min(1.0, max(0.0, (flag - 0.1) / 0.7))
         weight = t * t * (3.0 - 2.0 * t)
@@ -120,8 +136,31 @@ for i, point in enumerate(points):
         hi = min(count - 1, i + 1)
         normal = tangents[hi] - tangents[lo]
         if normal.length() > 1.0e-9:
-            up = unit(up * (1.0 - weight) + normal * weight)
+            up = unit(up * (1.0 - weight) + unit(normal) * weight)
+    raw_ups.append(up)
 
+# Second pass: smooth the whole up field so no neighbour step is large
+# enough to expose the ends of the running rails. Re-orthogonalise to the
+# tangent after averaging and keep the vector pointing the same way.
+smooth_ups = []
+for i in range(count):
+    tangent = tangents[i]
+    averaged = hou.Vector3(0.0, 0.0, 0.0)
+    lo, hi = max(0, i - 8), min(count, i + 9)
+    for j in range(lo, hi):
+        weight = 9 - abs(i - j)
+        averaged += raw_ups[j] * weight
+    if averaged.dot(raw_ups[i]) < 0.0:
+        averaged = -averaged
+    averaged = averaged - tangent * averaged.dot(tangent)
+    smooth_ups.append(unit(averaged))
+
+max_bank_seen = 0.0
+max_raw_seen = 0.0
+over_bank = 0
+for i, point in enumerate(points):
+    tangent = tangents[i]
+    up = smooth_ups[i]
     raw_bank, _ = raw_banks[i]
     bank = banks[i]
 

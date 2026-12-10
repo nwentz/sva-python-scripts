@@ -431,6 +431,13 @@ visible_height = 2.0 * distance * tan_v
 # is reserved for the graph inset.
 aim = ride_center + view_right * u_mid + view_up * (v_mid - visible_height * 0.04)
 
+# The overview shot is deliberately locked. Refining the centreline changes
+# its bounding box by centimetres; without these constants the fit above would
+# move the camera and alter the perspective. These are the original values.
+LOCKED_AIM = (73.83243917809263, 10.734967367298395, -50.937072846248896)
+LOCKED_CAM = (12.665093667195144, 65.03146988318687, -180.06813559147693)
+aim = hou.Vector3(*LOCKED_AIM)
+
 target = obj.createNode("null", "cam_target")
 target.parm("tx").set(aim.x())
 target.parm("ty").set(aim.y())
@@ -441,7 +448,7 @@ camera.setPosition((-1.0, 10.0))
 camera.parm("resx").set(width)
 camera.parm("resy").set(height)
 camera.parm("focal").set(focal)
-cam_pos = aim - forward * distance
+cam_pos = hou.Vector3(*LOCKED_CAM)
 camera.parm("tx").set(cam_pos.x())
 camera.parm("ty").set(cam_pos.y())
 camera.parm("tz").set(cam_pos.z())
@@ -491,6 +498,14 @@ graph_matrix = hou.Matrix4((
     (origin.x(), origin.y(), origin.z(), 1.0),
 ))
 graph.setWorldTransform(graph_matrix)
+
+# Keep the docked graph exactly where it was in the original overview shot.
+graph.setWorldTransform(hou.Matrix4((
+    (-0.016396835637138358, 0.0, 0.00776692214390764, 0.0),
+    (0.002758948690896511, 0.01696010952243467, 0.00582444723633708, 0.0),
+    (-0.40016808613614235, 0.3552177606235727, -0.8447992929540785, 0.0),
+    (16.627015655564907, 42.78121218469411, -146.06667297351444, 1.0),
+)))
 
 sun = obj.createNode("hlight", "sun_light")
 sun.setPosition((-1.0, 11.0))
