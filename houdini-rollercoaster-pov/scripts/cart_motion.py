@@ -5,15 +5,50 @@ functions so they can never disagree.  Within one sample interval the speed
 is assumed to vary linearly, which makes the elapsed time exact via the
 trapezoidal rule and the distance a quadratic function of time.
 
-The ride loops forever. At the loop point the cart reappears at the start
-with the configured launch speed; elapsed time wraps by one lap so motion is
+The ride loops forever. At the loop point the cart reappears at the start with
+the configured launch speed; elapsed time wraps by one lap so motion is
 continuous across the seam. The final flat runout is trimmed so the rider
 never stares at the physical end of the rails before the wrap.
+
+For a *perfect* repeating video the lap must last exactly a whole number of
+frames. The physically integrated duration is not (19.701 s = 472.823 frames
+at 24 fps), so without snapping the wrap falls inside the clip and the last
+frame does not join the first. travel_table() therefore rescales the time
+column by a fraction of a percent so one lap is exactly round(lap*fps) frames.
+Speeds/distance are untouched; only the time at which each point is reached
+moves, which is invisible. build.py then renders exactly that many frames.
 """
 
 import bisect
+import json
+import os
 
-LOOP_DISTANCE = 310.0  # metres; end of the last visible straight before the forest
+LOOP_DISTANCE = None  # the route itself is now a closed circuit (underground return)
+
+
+def _fps():
+    """Render fps, from config/track.json when available."""
+    root = os.environ.get("RC_PROJECT_ROOT")
+    if root:
+        path = os.path.join(root, "config", "track.json")
+        try:
+            with open(path, "r", encoding="utf-8") as handle:
+                return float(json.load(handle)["constants"]["fps"])
+        except (OSError, KeyError, TypeError, ValueError):
+            pass
+    return 24.0
+
+
+def _snap_lap(times, fps):
+    """Rescale times so the lap is exactly an integer number of frames."""
+    if len(times) < 2 or times[-1] <= 0.0:
+        return times
+    frames = int(round(times[-1] * fps))
+    if frames < 1:
+        return times
+    target = frames / float(fps)
+    scale = target / times[-1]
+    return [t * scale for t in times]
 
 
 def travel_table(geo):
@@ -21,12 +56,7 @@ def travel_table(geo):
     points = sorted(geo.points(), key=lambda p: p.attribValue("dist"))
     distances = [point.attribValue("dist") for point in points]
     speeds = [max(point.attribValue("speed"), 1.0e-4) for point in points]
-    # Trim the final runout so the loop closes while the track is still ahead.
-    for i, d in enumerate(distances):
-        if d >= LOOP_DISTANCE:
-            distances = distances[:i + 1]
-            speeds = speeds[:i + 1]
-            break
+    # The route is a closed circuit: the final point returns to the start.
     times = [0.0]
     for i in range(1, len(points)):
         if i >= len(distances):
@@ -34,14 +64,21 @@ def travel_table(geo):
         ds = distances[i] - distances[i - 1]
         # Exact for linearly varying speed: dt = 2 ds / (v0 + v1).
         times.append(times[-1] + 2.0 * ds / (speeds[i - 1] + speeds[i]))
+    times = _snap_lap(times, _fps())
     return times, distances, speeds
 
 
 def total_time(table_or_geo):
-    """Duration of one lap, in seconds."""
+    """Duration of one lap, in seconds (exactly an integer number of frames)."""
     if isinstance(table_or_geo, tuple):
         return table_or_geo[0][-1]
     return travel_table(table_or_geo)[0][-1]
+
+
+def lap_frames(table_or_geo, fps=None):
+    """Whole number of frames in one snapped lap."""
+    fps = float(fps) if fps is not None else _fps()
+    return int(round(total_time(table_or_geo) * fps))
 
 
 def _distance_in_lap(table, t):

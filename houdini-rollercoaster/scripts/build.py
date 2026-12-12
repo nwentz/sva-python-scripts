@@ -10,7 +10,6 @@ a stage, and a Mantra render node.
 """
 
 import json
-import math
 import os
 import sys
 
@@ -132,6 +131,7 @@ make_photo_material("groundcover", (1.0, 1.0, 1.0), 0.95)
 make_photo_material("ground", (0.22, 0.34, 0.16), 0.98)
 make_material("graph", (1.0, 1.0, 1.0), 0.5, emit=1.0, point_color=True)
 make_material("graph_panel", (0.04, 0.09, 0.15), 0.9, emit=0.7)
+make_material("tunnel", (1.0, 1.0, 1.0), 1.0, point_color=True)
 
 # --- Centreline: control points -> spline -> resample -> speed -> frames -> validation
 track = obj.createNode("geo", "track")
@@ -209,6 +209,19 @@ supports_out = supports.createNode("output", "OUT")
 supports_out.setInput(0, supports_sop)
 supports_out.setPosition((6.0, 0.0))
 finish(supports, supports_out)
+
+# --- Dark tunnel around the underground return (visible only from the POV).
+tunnel = obj.createNode("geo", "tunnel")
+tunnel.setPosition((-4.0, 7.5))
+label(tunnel, "Underground powered return tunnel")
+tunnel_source = merge_into(tunnel, "track_source", "/obj/track/OUT", (0.0, 0.0),
+                           "Shared frames")
+tunnel_sop = python_sop(tunnel, "build_tunnel", "tunnel.py", (3.0, 0.0),
+                        "Dark tube around the return path", tunnel_source)
+tunnel_out = tunnel.createNode("output", "OUT")
+tunnel_out.setInput(0, tunnel_sop)
+tunnel_out.setPosition((6.0, 0.0))
+finish(tunnel, tunnel_out)
 
 # --- Animated cart.
 cart = obj.createNode("geo", "cart")
@@ -552,7 +565,7 @@ fill.parm("tz").set(center_z)
 track.setGenericFlag(hou.nodeFlag.Render, False)
 for child in track.children():
     child.setGenericFlag(hou.nodeFlag.Render, False)
-for obj_node in (graph, rails, ties, supports, cart, ground,
+for obj_node in (graph, rails, ties, supports, tunnel, cart, ground,
                  biome, sun, sky_light, env, fill):
     obj_node.setGenericFlag(hou.nodeFlag.Render, True)
 
@@ -601,7 +614,8 @@ gl_rop.parm("bgimage").set(SKY_IMAGE)
 camera.parm("vm_bgenable").set(0)
 
 for node in (rails_source, rails_sop, ties_source, ties_sop,
-             supports_source, supports_sop, cart_source, cart_sop,
+             supports_source, supports_sop, tunnel_source, tunnel_sop,
+             cart_source, cart_sop,
              ground_source, ground_sop, hf, set_height, attrs, evolve,
              bio_scatter):
     cook(node)
@@ -612,7 +626,11 @@ for _, proto, filt, copy in biome_outputs:
 
 duration = cart_motion.total_time(validation.geometry())
 fps = float(cfg["constants"]["fps"])
-end_frame = int(math.ceil(duration * fps)) + 2
+# One lap is snapped to exactly this many frames, so the wrap falls between
+# the last frame and frame 1 instead of inside the clip. No +2 padding: an
+# extra frame after the wrap made the last frame show the cart already down
+# the track and broke the repeat.
+end_frame = cart_motion.lap_frames(validation.geometry(), fps)
 for render_rop in (rop, gl_rop):
     render_rop.parm("trange").set(1)
     for parm_name, value in (("f1", 1), ("f2", end_frame)):
@@ -630,7 +648,8 @@ hou.hipFile.save(HIP_PATH)
 print("BUILD OK -> %s" % HIP_PATH)
 print("track points: %d" % len(validation.geometry().points()))
 print("track length: %.3f m" % validation.geometry().floatAttribValue("L"))
-print("ride time: %.2f s (%d frames at %.1f fps)" % (duration, end_frame, fps))
+print("ride time: %.4f s -> snapped to %d whole frames at %.1f fps (seamless loop)" %
+      (duration, end_frame, fps))
 print("stalls: %d" % validation.geometry().intAttribValue("stall_count"))
 print("bank violations: %d" % validation.geometry().intAttribValue("over_bank_count"))
 print("max bank: %.2f deg" % validation.geometry().floatAttribValue("max_bank_deg"))

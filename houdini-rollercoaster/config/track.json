@@ -272,6 +272,12 @@
           3.6
         ]
       ]
+    },
+    {
+      "kind": "return",
+      "speed": 28.0,
+      "tunnel_radius": 2.4,
+      "control_points": 36
     }
   ]
 }

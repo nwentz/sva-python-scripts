@@ -168,12 +168,44 @@ for i in range(count):
     averaged = averaged - tangent * averaged.dot(tangent)
     smooth_ups.append(unit(averaged))
 
+# Close the circuit in orientation as well as position.  The spline's end
+# tangent differs from the start by a couple of degrees and parallel transport
+# around the return accumulates a roll.  Blend both corrections across the
+# return section so the final frame matches the first frame exactly.
+return_flags = [float(point.attribValue("in_return")) for point in points]
+return_indices = [i for i, flag in enumerate(return_flags) if flag > 0.0]
+if return_indices:
+    first_return = return_indices[0]
+    span = count - first_return
+    target_tangent = unit(tangents[0])
+    for i in return_indices:
+        fraction = (i - first_return) / float(span) if span > 0 else 1.0
+        current = tangents[i]
+        axis = current.cross(target_tangent)
+        if axis.length() > 1.0e-9:
+            angle = math.atan2(axis.length(), current.dot(target_tangent))
+            tangents[i] = unit(rotate_about(current, unit(axis), angle * fraction))
+    target_up = smooth_ups[0] - tangents[-1] * smooth_ups[0].dot(tangents[-1])
+    if target_up.length() > 1.0e-6:
+        target_up = unit(target_up)
+        current_up = unit(smooth_ups[-1] - tangents[-1] * smooth_ups[-1].dot(tangents[-1]))
+        reference = unit(tangents[-1])
+        correction = math.atan2(reference.dot(current_up.cross(target_up)),
+                                current_up.dot(target_up))
+        span = count - first_return
+        for i in return_indices:
+            fraction = (i - first_return) / float(span) if span > 0 else 1.0
+            smooth_ups[i] = unit(rotate_about(smooth_ups[i], tangents[i],
+                                              correction * fraction))
+
 max_bank_seen = 0.0
 max_raw_seen = 0.0
 over_bank = 0
 for i, point in enumerate(points):
     tangent = tangents[i]
-    up = smooth_ups[i]
+    up = smooth_ups[i] - tangent * smooth_ups[i].dot(tangent)
+    if up.length() > 1.0e-9:
+        up = unit(up)
     raw_bank, _ = raw_banks[i]
     bank = banks[i]
 

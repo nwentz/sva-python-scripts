@@ -44,7 +44,11 @@ def unit(vec):
 
 
 def sample(distance):
-    distance = max(distances[0], min(distances[-1], distance))
+    # The ride repeats forever: wrap the distance into one lap so the camera
+    # rejoins the start of the track instead of staring into the forest.
+    loop_at = distances[-1]
+    length = loop_at - distances[0]
+    distance = distances[0] + (distance - distances[0]) % length if length > 0.0 else distances[0]
     i = max(0, min(len(pts) - 2, bisect.bisect_right(distances, distance) - 1))
     span = distances[i + 1] - distances[i]
     f = (distance - distances[i]) / span if span > 0.0 else 0.0
@@ -66,7 +70,8 @@ cam.setComment("Rider POV: follows the lead car, uses the shared frames")
 
 # The camera sits where the rider's eyes are. Hide the train itself and the
 # overview graph so nothing floats in front of the lens.
-for path in ("/obj/cart", "/obj/cart/OUT", "/obj/speed_graph", "/obj/speed_graph/OUT"):
+for path in ("/obj/cart", "/obj/cart/OUT", "/obj/speed_graph", "/obj/speed_graph/OUT",
+             "/obj/track", "/obj/track/OUT"):
     node = hou.node(path)
     node.setGenericFlag(hou.nodeFlag.Render, False)
     node.setGenericFlag(hou.nodeFlag.Display, False)

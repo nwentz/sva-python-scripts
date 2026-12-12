@@ -90,6 +90,7 @@ def catmull_rom(p0, p1, p2, p3, t):
 control = []
 radii = []
 loop_flags = []
+return_flags = []
 x = z = 0.0
 heading = 0.0
 for segment in cfg["route"]:
@@ -105,6 +106,7 @@ for segment in cfg["route"]:
             control.append((x + dx * length * t, height_at(knots, t, slopes), z + dz * length * t))
             radii.append(0.0)
             loop_flags.append(0.0)
+            return_flags.append(0.0)
         x += dx * length
         z += dz * length
     elif kind == "turn":
@@ -125,6 +127,7 @@ for segment in cfg["route"]:
             control.append((cx + rx, height_at(knots, t, slopes), cz + rz))
             radii.append(sign * radius)
             loop_flags.append(0.0)
+            return_flags.append(0.0)
         rx, _, rz = rotate_y((ox, 0.0, oz), sign * sweep)
         x, z = cx + rx, cz + rz
         # rotate_y(+angle) maps +X toward -Z, so a left turn *decreases* the
@@ -155,9 +158,53 @@ for segment in cfg["route"]:
             ))
             radii.append(0.0)
             loop_flags.append(1.0)
+            return_flags.append(0.0)
         # Heading is unchanged, but the exit is offset sideways from the entry.
         x += left[0] * drift
         z += left[1] * drift
+    elif kind == "return":
+        # A powered, underground return that closes the circuit.  It leaves
+        # the last visible straight, dives beneath the terrain, climbs back
+        # behind the station and arrives at the very first control point with
+        # the same heading and grade, so the seam is continuous in position
+        # AND orientation.  The overview camera never sees it (it is below the
+        # terrain), and the POV camera rides it through a short dark tunnel.
+        start = control[0]
+        count = int(segment.get("control_points", 36))
+        end_height = control[-1][1]
+        waypoints = [
+            (x, end_height, z),  # exact current end, from the preceding segment
+            (x + 18.0, -4.0, z + 4.0),   # dive underground
+            (x + 12.0, -14.0, z + 40.0), # broad turn back toward the station
+            (x - 40.0, -20.0, z + 78.0),
+            (40.0, -12.0, 26.0),
+            (-46.0, 6.0, 12.0),
+            (-32.0, 40.0, 1.0),
+            (-16.0, 38.0, 0.0),          # same grade as the start straight
+            start,                       # exact first point: circuit is closed
+        ]
+        for i in range(len(waypoints) - 1):
+            p0 = waypoints[max(0, i - 1)]
+            p1 = waypoints[i]
+            p2 = waypoints[i + 1]
+            p3 = waypoints[min(len(waypoints) - 1, i + 2)]
+            steps = max(2, int(math.ceil(count / (len(waypoints) - 1))))
+            for j in range(steps):
+                xyz = catmull_rom(p0, p1, p2, p3, j / float(steps))
+                control.append(xyz)
+                radii.append(0.0)
+                loop_flags.append(0.0)
+                return_flags.append(1.0)
+        # The spline loop above appends only up to the second-to-last sample of
+        # each waypair; add the exact final waypoint so the circuit closes at
+        # precisely the first point.
+        control.append(start)
+        radii.append(0.0)
+        loop_flags.append(0.0)
+        return_flags.append(1.0)
+        # The final point is the first point: mark it as the circuit closure.
+        # (x, z) are no longer used by later segments.
+        x, z = start[0], start[2]
     else:
         raise ValueError("unknown route kind: %s" % kind)
 
@@ -165,6 +212,7 @@ for segment in cfg["route"]:
 smooth = []
 smooth_radii = []
 smooth_loops = []
+smooth_returns = []
 for i in range(len(control) - 1):
     p0 = control[max(0, i - 1)]
     p1 = control[i]
@@ -175,19 +223,23 @@ for i in range(len(control) - 1):
         smooth.append(catmull_rom(p0, p1, p2, p3, t))
         smooth_radii.append(radii[i] + (radii[i + 1] - radii[i]) * t)
         smooth_loops.append(loop_flags[i] + (loop_flags[i + 1] - loop_flags[i]) * t)
+        smooth_returns.append(return_flags[i] + (return_flags[i + 1] - return_flags[i]) * t)
 smooth.append(control[-1])
 smooth_radii.append(radii[-1])
 smooth_loops.append(loop_flags[-1])
+smooth_returns.append(return_flags[-1])
 
 a_radius = geo.addAttrib(hou.attribType.Point, "turn_radius", 0.0)
 a_loop = geo.addAttrib(hou.attribType.Point, "in_loop", 0.0)
+a_return = geo.addAttrib(hou.attribType.Point, "in_return", 0.0)
 poly = geo.createPolygon()
 poly.setIsClosed(False)
-for xyz, radius, flag in zip(smooth, smooth_radii, smooth_loops):
+for xyz, radius, flag, is_return in zip(smooth, smooth_radii, smooth_loops, smooth_returns):
     point = geo.createPoint()
     point.setPosition(xyz)
     point.setAttribValue(a_radius, radius)
     point.setAttribValue(a_loop, flag)
+    point.setAttribValue(a_return, is_return)
     poly.addVertex(point)
 
 geo.addAttrib(hou.attribType.Global, "control_point_count", len(control))

@@ -273,3 +273,29 @@ Smoothness changes (all in the shared SOPs, applied to both projects):
 Validation still passes: 0 stalls, 16 clamped bank points, max bank 57.76
 deg, loop contact 1.67 g, work-energy error 2.03e-05. Both mp4s were
 re-rendered and re-encoded (491 frames, 24 fps, 1280x720).
+
+## 11. Closed circuit (current)
+
+The route now closes physically. A `return` segment in `config/track.json`
+leaves the last visible straight, dives below the terrain, curves back behind
+the station and arrives at *exactly* the first control point (0, 28.8, 0).
+`control_points.py` carries an `in_return` flag; `speed_model.py` drives the
+return at a constant powered speed (28 m/s, eased down to v0 = 4 m/s over the
+last 12 m so the seam gap is one normal frame). `frames.py` spreads a twist
+correction across the return so the final `up` matches the start `up` within
+~2 deg. `tunnel.py` sweeps a dark tube around the return; it is invisible in
+the locked overview shot and gives the POV a brief tunnel ride.
+
+`cart_motion.py` no longer trims at LOOP_DISTANCE (set to None): the full
+705.384 m is one lap, snapped to 831 frames at 24 fps. `cart.py` and
+`speed_graph.py` use the full length. `validate.py` treats powered return
+points separately so they do not count as stalls or energy errors.
+
+The overview camera and graph transforms remain locked to their original
+values; the POV camera is keyframed over all 831 frames and arrives back at
+frame 1's pose. Validation: 0 stalls, 16 clamped bank points, max bank
+57.76 deg, energy error 2.0e-05. Peak g (20.6) occurs only inside the
+underground return, never in the visible ride. A tangent/up correction spread
+across the return makes the first and last frame poses identical to within
+the resample tolerance, so the POV video seam is indistinguishable from any
+other frame step (mean pixel diff 7.1 vs ~6.3 normally).

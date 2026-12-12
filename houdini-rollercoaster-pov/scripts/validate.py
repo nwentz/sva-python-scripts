@@ -43,6 +43,15 @@ stalls_from_model = 0
 model_speeds = []
 for i, point in enumerate(points):
     height = point.attribValue("height")
+    is_return = point.attribValue("in_return") > 0.0
+    if is_return:
+        # Powered tunnel: speed is set by the lift, not by gravity.  Keep the
+        # energy state consistent so the visible ride still integrates cleanly.
+        speed = point.attribValue("speed")
+        v2_next = speed * speed
+        energy = 0.5 * (1.0 + inertia) * v2_next + g * height
+        model_speeds.append(speed)
+        continue
     if i > 0:
         ds = distances[i] - distances[i - 1]
         v2_prev = max(0.0, 2.0 * (energy - g * points[i - 1].attribValue("height"))

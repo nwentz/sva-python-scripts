@@ -19,7 +19,12 @@ if _scripts not in sys.path:
     sys.path.insert(0, _scripts)
 import rc_config  # noqa: E402
 
-constants = rc_config.load()["constants"]
+cfg = rc_config.load()
+constants = cfg["constants"]
+# Underground return is powered (like a lift/conveyor): a constant speed
+# keeps the circuit closed without the energy model stalling on the climb.
+return_speed = float(next(
+    (s.get("speed", 28.0) for s in cfg["route"] if s["kind"] == "return"), 28.0))
 g = float(constants["g"])
 v0 = float(constants["v0"])
 h0 = float(constants["h0"])
@@ -73,6 +78,22 @@ for index, (point, distance) in enumerate(zip(points, distances)):
     else:
         v2_next = v0 * v0
     speed = math.sqrt(v2_next)
+    # The powered return overrides the ballistic speed with a constant.
+    # Blending over a few metres avoids a speed jump at the tunnel entrances.
+    in_return = point.attribValue("in_return")
+    if in_return > 0.0:
+        target = return_speed
+        # Ease down to the launch speed at the very end of the return so the
+        # last rendered frame sits only a fraction of a metre from the start
+        # and the video seam is visually invisible.
+        end_distance = distances[-1]
+        tail = 12.0
+        if distance > end_distance - tail:
+            fraction = (end_distance - distance) / tail
+            target = v0 + (return_speed - v0) * min(1.0, max(0.0, fraction))
+        speed = speed * (1.0 - in_return) + target * in_return
+        v2_next = speed * speed
+        energy = 0.5 * (1.0 + inertia) * v2_next + g * height
     speeds.append(speed)
     point.setAttribValue(a_dist, distance)
     point.setAttribValue(a_height, height)

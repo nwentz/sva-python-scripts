@@ -35,7 +35,12 @@ support_material = "/obj/materials/support"
 points = track.points()
 distances = [p.attribValue("dist") for p in points]
 has_loop_flag = track.findPointAttrib("in_loop") is not None
-length = track.floatAttribValue("L")
+has_return_flag = track.findPointAttrib("in_return") is not None
+# Supports cover only the visible ride: the underground return is tunnel-
+# enclosed and needs no towers.  Keep the original tower density there.
+visible = [p.attribValue("dist") for p in points
+           if not (has_return_flag and p.attribValue("in_return") > 0.5)]
+length = visible[-1] if visible else track.floatAttribValue("L")
 spacing = length / float(count)
 
 vertical = hou.Vector3(0.0, 1.0, 0.0)
@@ -56,7 +61,8 @@ for i in range(count + 1):
     top_y = position.y() - rail_height
     up_y = point.attribValue("up")[1]
     in_loop = has_loop_flag and point.attribValue("in_loop") > 0.5
-    if top_y < 1.0 or in_loop or up_y < 0.35:
+    in_return = has_return_flag and point.attribValue("in_return") > 0.5
+    if top_y < 1.0 or in_loop or in_return or up_y < 0.35:
         # Towers would run through the loop or lean over upside-down track.
         previous = None
         continue

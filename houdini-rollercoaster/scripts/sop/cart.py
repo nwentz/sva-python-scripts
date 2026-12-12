@@ -32,9 +32,9 @@ wheel_color = tuple(geometry["wheel_color"])
 
 
 def sample_at(distance):
-    # The train loops: when the lead car wraps to the start, trailing cars
-    # must wrap to the far end instead of piling up at distance zero.
-    length = min(distances[-1], cart_motion.LOOP_DISTANCE)
+    # The route is a closed circuit: wrap around its full length so trailing
+    # cars reappear at the far end instead of piling up at distance zero.
+    length = distances[-1]
     distance = distance % length if length > 0.0 else 0.0
     i = max(0, min(len(points) - 2, bisect.bisect_right(distances, distance) - 1))
     span = distances[i + 1] - distances[i]
