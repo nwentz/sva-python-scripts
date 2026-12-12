@@ -88,5 +88,7 @@ if args.encode:
         subprocess.run(command, check=True)
         print("VIDEO -> %s" % output)
 
-# Generated frames are never needed after the mp4 is encoded.
-render_common.cleanup(render_dir)
+# Generated frames are never needed after the mp4 is encoded, but a single
+# still render is kept for inspection.
+if args.encode:
+    render_common.cleanup(render_dir)

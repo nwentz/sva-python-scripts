@@ -92,7 +92,15 @@ The dark middle of the return is skipped in the *presented* video via
   `assemble()` selects the 515 presented frames into `render_cut/` for
   encoding. `render_pov.py --full` bypasses the cut for debugging.
 - `render_common.cleanup()` deletes all `frame.*.png` from `render/` after
-  encoding, so the folder never accumulates PNGs.
+  encoding (only with `--encode`; single stills are kept), so the folder never
+  accumulates PNGs.
+- The speed graph is back in the POV as a camera-locked HUD: `build_pov.py`
+  keyframes its world transform every frame from the same camera basis, 0.8 m
+  in front of the lens, scaled to 0.22/0.08 of the frame with extra corner
+  margin so it is fully inside the shot. Only the train and the diagnostic
+  centreline are hidden now.
+- `frames.py` keeps the track upright outside loops/return, restoring supports
+  after the second loop (36 towers) in the overview scene.
 
 Current video: `rollercoaster_pov.mp4`, 515 frames, 24 fps, 1280x720, 21.46 s.
 

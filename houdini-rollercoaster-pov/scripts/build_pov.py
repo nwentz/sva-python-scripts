@@ -69,9 +69,9 @@ cam.parm("focal").set(26.0)  # wide lens, like a rider-facing POV camera
 cam.setComment("Rider POV: follows the lead car, uses the shared frames")
 
 # The camera sits where the rider's eyes are. Hide the train itself and the
-# overview graph so nothing floats in front of the lens.
-for path in ("/obj/cart", "/obj/cart/OUT", "/obj/speed_graph", "/obj/speed_graph/OUT",
-             "/obj/track", "/obj/track/OUT"):
+# diagnostic centreline; the speed graph stays visible and is locked to the
+# camera below so it reads as a HUD in the lower-right of every frame.
+for path in ("/obj/cart", "/obj/cart/OUT", "/obj/track", "/obj/track/OUT"):
     node = hou.node(path)
     node.setGenericFlag(hou.nodeFlag.Render, False)
     node.setGenericFlag(hou.nodeFlag.Display, False)
@@ -84,6 +84,24 @@ end_frame = int(hou.node("/out/opengl").parm("f2").eval())
 test_frames = int(os.environ.get("POV_TEST_FRAMES", "0"))
 if test_frames:
     end_frame = test_frames
+
+# Motion graph as a camera-locked HUD.  Its local panel bounds are written by
+# speed_graph.py; fit them to a small lower-right inset a metre in front of
+# the lens.  The graph is keyframed every frame from the same camera basis.
+graph = hou.node("/obj/speed_graph")
+graph_geo = hou.node("/obj/speed_graph/OUT").geometry()
+gx0, gx1 = graph_geo.floatAttribValue("panel_x0"), graph_geo.floatAttribValue("panel_x1")
+gy0, gy1 = graph_geo.floatAttribValue("panel_y0"), graph_geo.floatAttribValue("panel_y1")
+local_w, local_h = gx1 - gx0, gy1 - gy0
+focal_mm = float(cam.parm("focal").eval())
+tan_v = 18.0 / focal_mm  # half-height of 36 mm film / focal length
+graph_distance = 0.8
+visible_h = 2.0 * graph_distance * tan_v
+visible_w = visible_h * float(resolution[0]) / float(resolution[1])
+graph_scale = min((visible_w * 0.22) / local_w, (visible_h * 0.08) / local_h)
+gw, gh = local_w * graph_scale, local_h * graph_scale
+graph_parms = [graph.parm(name) for name in ("tx", "ty", "tz", "rx", "ry", "rz")]
+graph_previous = None
 
 parms = [cam.parm(name) for name in ("tx", "ty", "tz", "rx", "ry", "rz")]
 previous = None
@@ -101,6 +119,37 @@ for frame in range(1, end_frame + 1):
         (eye.x(), eye.y(), eye.z(), 1.0),
     ))
     cam.setWorldTransform(matrix)
+
+    # Dock the graph in the camera's lower-right using the same basis.
+    forward = -back
+    panel_center = (
+        eye + forward * graph_distance
+        + right * (visible_w * 0.34 - gw * 0.5)
+        - up * (visible_h * 0.30 - gh * 0.5)
+    )
+    origin = (panel_center
+              - right * ((gx0 + gx1) * 0.5 * graph_scale)
+              - up * ((gy0 + gy1) * 0.5 * graph_scale))
+    gmatrix = hou.Matrix4((
+        (right.x() * graph_scale, right.y() * graph_scale, right.z() * graph_scale, 0.0),
+        (up.x() * graph_scale, up.y() * graph_scale, up.z() * graph_scale, 0.0),
+        (back.x(), back.y(), back.z(), 0.0),
+        (origin.x(), origin.y(), origin.z(), 1.0),
+    ))
+    graph.setWorldTransform(gmatrix)
+    gvalues = [p.eval() for p in graph_parms]
+    if graph_previous is not None:
+        for index in range(3, 6):
+            while gvalues[index] - graph_previous[index] > 180.0:
+                gvalues[index] -= 360.0
+            while gvalues[index] - graph_previous[index] < -180.0:
+                gvalues[index] += 360.0
+    graph_previous = list(gvalues)
+    for parm, value in zip(graph_parms, gvalues):
+        key = hou.Keyframe()
+        key.setFrame(frame)
+        key.setValue(value)
+        parm.setKeyframe(key)
 
     values = [p.eval() for p in parms]
     if previous is not None:

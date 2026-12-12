@@ -168,11 +168,43 @@ for i in range(count):
     averaged = averaged - tangent * averaged.dot(tangent)
     smooth_ups.append(unit(averaged))
 
+# Keep the track upright outside the vertical loops.  Parallel transport
+# accumulates a roll through each drifted loop; when the loop-normal blend
+# tapers off at the exit, the transported up is left nearly horizontal (the
+# track is on its side), so supports are skipped for tens of metres after the
+# second loop.  Blend the up field toward world up wherever we are outside a
+# loop and outside the underground return, over a window that starts at the
+# loop exit.  The physics bank is applied afterwards, so it still rolls the
+# frame correctly through ordinary turns.
+loop_flags = [float(point.attribValue("in_loop")) for point in points]
+return_flags = [float(point.attribValue("in_return")) for point in points]
+# Ramp the upright correction across ~12 m of each boundary so the frames
+# stay continuous through loop exits and the tunnel entrance.
+smooth_loop = moving_average(loop_flags, 17)
+smooth_return = moving_average(return_flags, 17)
+for i in range(count):
+    weight = max(0.0, 1.0 - max(smooth_loop[i], smooth_return[i]) * 1.6)
+    if weight < 0.02:
+        continue
+    tangent = tangents[i]
+    flat_up = world_up - tangent * tangent.dot(world_up)
+    if flat_up.length() < 1.0e-6:
+        continue
+    flat_up = unit(flat_up)
+    up = smooth_ups[i]
+    dot = max(-1.0, min(1.0, up.dot(flat_up)))
+    if dot > 0.999:
+        continue
+    angle = math.acos(dot)
+    axis = up.cross(flat_up)
+    if axis.length() < 1.0e-9:
+        continue
+    smooth_ups[i] = unit(rotate_about(up, unit(axis), angle * weight))
+
 # Close the circuit in orientation as well as position.  The spline's end
 # tangent differs from the start by a couple of degrees and parallel transport
 # around the return accumulates a roll.  Blend both corrections across the
 # return section so the final frame matches the first frame exactly.
-return_flags = [float(point.attribValue("in_return")) for point in points]
 return_indices = [i for i, flag in enumerate(return_flags) if flag > 0.0]
 if return_indices:
     first_return = return_indices[0]

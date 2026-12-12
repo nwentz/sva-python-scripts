@@ -319,4 +319,21 @@ single pass (calling the OpenGL ROP's `render()` twice in one hython process
 segfaults in Houdini 22), then `assemble()` copies just the 515 presented
 frames into a temporary `render_cut/` sequence before encoding.
 `render_common.cleanup()` deletes every `frame.*.png` from `render/` after
-the mp4 is encoded, so the folders no longer accumulate hundreds of PNGs.
+the mp4 is encoded (only when `--encode` is used; single stills are kept), so
+the folders no longer accumulate hundreds of PNGs.
+
+## 13. Supports and graph fixes (current)
+
+`frames.py` now blends the up field toward world up outside the vertical
+loops and the return, over a ~12 m ramp at each boundary. Previously parallel
+transport left the track on its side for ~35 m after loop 2 (d 232-267), so
+`supports.py` skipped that whole stretch. Supports are back to 36 towers, and
+the worst up step outside the hidden return is ~6 deg.
+
+The overview `build.py` no longer uses the stale hardcoded graph transform:
+it keeps the original on-screen basis and origin but rescales for the current
+705 m panel width (target 5.46 m world width), so the inset docks in the
+lower-right and is fully visible instead of being cut off. The POV now shows
+the same motion graph as a camera-locked HUD (`build_pov.py` keyframes the
+graph transform alongside the camera at 0.8 m in front, scaled to 0.22/0.08
+of the frame with extra corner margin, so it is not clipped).
