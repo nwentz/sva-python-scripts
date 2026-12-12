@@ -299,3 +299,24 @@ underground return, never in the visible ride. A tangent/up correction spread
 across the return makes the first and last frame poses identical to within
 the resample tolerance, so the POV video seam is indistinguishable from any
 other frame step (mean pixel diff 7.1 vs ~6.3 normally).
+
+## 12. Match cut and render hygiene (current)
+
+The physical circuit stays as above, but the *presented* videos skip the
+long, dark middle of the underground return. `render_common.py` holds the
+shared logic for both projects: `presentation_frames()` keeps source frames
+1-493 (ride up to the tunnel entrance) then jumps to 810-831 (tunnel exit
+climb). The cut pair 493 -> 810 was chosen by measuring pixel differences:
+POV diff ~4.4 and overview diff ~1.0, both essentially identical views, so
+the cut reads as continuous motion. Result: 515 frames (21.46 s) instead of
+831 (34.63 s), with no long static gap in the overview and no long black
+sequence in the POV. The `.hip` motion model is untouched -- only the
+presented frames change. `render.py --full` / `render_pov.py --full` bypasses
+the cut for debugging.
+
+`render_common.render_chunks()` renders the full 1-831 source range in a
+single pass (calling the OpenGL ROP's `render()` twice in one hython process
+segfaults in Houdini 22), then `assemble()` copies just the 515 presented
+frames into a temporary `render_cut/` sequence before encoding.
+`render_common.cleanup()` deletes every `frame.*.png` from `render/` after
+the mp4 is encoded, so the folders no longer accumulate hundreds of PNGs.
