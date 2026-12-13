@@ -44,3 +44,37 @@ cd ..\houdini-rollercoaster-pov
 ## Changing the ride
 
 Edit `houdini-rollercoaster\config\track.json` (hills, turns, loops as numbers), run `build.py`, and copy the file into the POV folder so both match. Rendering takes a few minutes; videos are 1280x720 at 24 fps.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+## YOUTUBE LINK
+
+https://www.youtube.com/watch?v=YGTToyw4yJU
