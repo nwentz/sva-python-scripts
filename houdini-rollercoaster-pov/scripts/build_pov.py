@@ -96,19 +96,20 @@ gx0, gx1 = graph_geo.floatAttribValue("panel_x0"), graph_geo.floatAttribValue("p
 gy0, gy1 = graph_geo.floatAttribValue("panel_y0"), graph_geo.floatAttribValue("panel_y1")
 local_w, local_h = gx1 - gx0, gy1 - gy0
 focal_mm = float(cam.parm("focal").eval())
-# Vertical half-angle: the 36 mm film is horizontal, so the half-height is
-# 18 * resy/resx.  Using 18 directly treats horizontal tan as vertical and
-# inflates both the fit and the on-screen offset by the aspect ratio.
-tan_v = (18.0 * float(resolution[1]) / float(resolution[0])) / focal_mm
+aperture_mm = float(cam.parm("aperture").eval())  # 41.42 in this Houdini build
+# Vertical half-angle from the camera's real aperture and aspect ratio. Using
+# a hardcoded 36 mm (or treating horizontal tan as vertical) misplaces the
+# inset and makes it the wrong size.
+tan_v = (aperture_mm * 0.5 * float(resolution[1]) / float(resolution[0])) / focal_mm
 graph_distance = 2.0
 visible_h = 2.0 * graph_distance * tan_v
 visible_w = visible_h * float(resolution[0]) / float(resolution[1])
-graph_scale = (visible_w * 0.34) / local_w
+graph_scale = (visible_w * 0.30) / local_w
 gw, gh = local_w * graph_scale, local_h * graph_scale
-# Screen fractions for the panel centre: x = 0.75, y = 0.24 of the frame
-# (upper-right corner, clear of the rails sweeping through the lower half).
+# Panel centre at 82%/10% of the frame: tucked into the upper-right corner
+# with margins so neither the panel nor its trace is clipped.
 screen_x = visible_w * (0.82 - 0.5)
-screen_y = -visible_h * (0.11 - 0.5)
+screen_y = -visible_h * (0.10 - 0.5)
 graph_parms = [graph.parm(name) for name in ("tx", "ty", "tz", "rx", "ry", "rz")]
 graph_previous = None
 

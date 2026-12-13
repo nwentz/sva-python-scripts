@@ -444,6 +444,11 @@ visible_height = 2.0 * distance * tan_v
 # is reserved for the graph inset.
 aim = ride_center + view_right * u_mid + view_up * (v_mid - visible_height * 0.04)
 
+# Lock the overview shot: track edits must not move the camera or the graph.
+LOCKED_AIM = (73.83243917809263, 10.734967367298395, -50.937072846248896)
+LOCKED_CAM = (12.665093667195144, 65.03146988318687, -180.06813559147693)
+aim = hou.Vector3(*LOCKED_AIM)
+
 target = obj.createNode("null", "cam_target")
 target.parm("tx").set(aim.x())
 target.parm("ty").set(aim.y())
@@ -454,7 +459,7 @@ camera.setPosition((-1.0, 10.0))
 camera.parm("resx").set(width)
 camera.parm("resy").set(height)
 camera.parm("focal").set(focal)
-cam_pos = aim - forward * distance
+cam_pos = hou.Vector3(*LOCKED_CAM)
 camera.parm("tx").set(cam_pos.x())
 camera.parm("ty").set(cam_pos.y())
 camera.parm("tz").set(cam_pos.z())
@@ -486,8 +491,11 @@ graph_scale = min((visible_width * 0.32) / local_width,
                   (visible_height * 0.13) / local_height)
 graph_width = local_width * graph_scale
 graph_height = local_height * graph_scale
+# Use the camera's actual view direction (-screen_back).  The `forward`
+# variable above points the opposite way and would put the panel behind the
+# lens; that is why the old computed transform rendered nothing.
 panel_center = (
-    cam_pos + forward * graph_distance
+    cam_pos - screen_back * graph_distance
     + screen_right * (visible_width * 0.47 - graph_width * 0.5)
     - screen_up * (visible_height * 0.47 - graph_height * 0.5)
 )
@@ -503,7 +511,33 @@ graph_matrix = hou.Matrix4((
     (screen_back.x(), screen_back.y(), screen_back.z(), 0.0),
     (origin.x(), origin.y(), origin.z(), 1.0),
 ))
-graph.setWorldTransform(graph_matrix)
+# Keep the original on-screen basis and origin (the computed one above put the
+# panel just outside the frustum) but rescale for the current panel width.  The
+# old plot was ~322 m wide at scale 0.01696 -> ~5.5 m on screen; preserve that
+# world size so the inset stays in the lower-right at any track length.
+target_world_width = 10.5
+fit_scale = target_world_width / local_width
+# Old on-screen basis (unit rows) from the previously working locked inset.
+old_basis = (
+    (-0.903783, 0.0, 0.428043),
+    (0.152135, 0.935037, 0.321023),
+    (-0.40016808613614235, 0.3552177606235727, -0.8447992929540785),
+)
+rows = [
+    [old_basis[0][c] * fit_scale for c in range(3)] + [0.0],
+    [old_basis[1][c] * fit_scale for c in range(3)] + [0.0],
+    list(old_basis[2]) + [0.0],
+    # Shift left along screen-right so the larger inset keeps its right margin.
+    [
+        16.627015655564907 - old_basis[0][0] * 2.4,
+        42.78121218469411 - old_basis[0][1] * 2.4,
+        -146.06667297351444 - old_basis[0][2] * 2.4,
+        1.0,
+    ],
+]
+graph.setWorldTransform(hou.Matrix4(tuple(tuple(row) for row in rows)))
+print("graph inset: local width %.2f, scale %.6f, world width %.2f m" %
+      (local_width, fit_scale, local_width * fit_scale))
 
 sun = obj.createNode("hlight", "sun_light")
 sun.setPosition((-1.0, 11.0))

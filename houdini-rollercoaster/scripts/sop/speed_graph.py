@@ -71,22 +71,31 @@ def add_polyline(coords, color):
 
 # Inset panel: generous padding so the axes, ticks and the full speed trace
 # all sit comfortably inside the frame (not on its edge).
-pad_x = length * 0.06
-pad_y = y_max * 0.24
+pad_x = length * 0.09
+pad_y = y_max * 0.30
 x0, x1 = -pad_x, length + pad_x
 y0, y1 = -pad_y, y_max + pad_y
+# Keep the fill, frame and all plot elements at the SAME local z. A z gap
+# makes a perspective camera see them at different scales (parallax), which
+# pushed the trace outside the box in the close-up POV inset. Positive z is
+# toward the camera, so a small shared offset still renders the lines on top.
+plane_z = 0.01
+line_z = plane_z + 0.001  # just enough for depth sorting, no visible parallax
 add_quad([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
-         (0.035, 0.075, 0.13), -0.08, "/obj/materials/graph_panel")
-add_polyline([(x0, y0, 0.02), (x1, y0, 0.02), (x1, y1, 0.02),
-              (x0, y1, 0.02), (x0, y0, 0.02)], (0.45, 0.72, 0.92))
+         (0.035, 0.075, 0.13), plane_z, "/obj/materials/graph_panel")
+# Lines share the fill's z to within a millimetre: a large z gap creates
+# perspective parallax in the close POV inset and the plot drifts outside.
+add_polyline([(x0, y0, line_z), (x1, y0, line_z), (x1, y1, line_z),
+              (x0, y1, line_z), (x0, y0, line_z)], (0.45, 0.72, 0.92))
 
-add_polyline(samples, (0.2, 0.8, 1.0))
-add_polyline([(0.0, 0.0, 0.0), (length, 0.0, 0.0)], (0.7, 0.7, 0.7))
-add_polyline([(0.0, 0.0, 0.0), (0.0, y_max, 0.0)], (0.7, 0.7, 0.7))
+add_polyline([(x, y, line_z) for x, y, _ in samples], (0.2, 0.8, 1.0))
+add_polyline([(0.0, 0.0, line_z), (length, 0.0, line_z)], (0.7, 0.7, 0.7))
+add_polyline([(0.0, 0.0, line_z), (0.0, y_max, line_z)], (0.7, 0.7, 0.7))
 for value in [i * tick for i in range(1, int(length / tick) + 1)]:
-    add_polyline([(value, y0 + pad_y * 0.25, 0.0),
-                  (value, y0 + pad_y * 0.75, 0.0)], (0.7, 0.7, 0.7))
-add_polyline([(marker_dist, 0.0, 0.0), (marker_dist, y_max, 0.0)], (1.0, 0.55, 0.1))
+    add_polyline([(value, y0 + pad_y * 0.25, line_z),
+                  (value, y0 + pad_y * 0.75, line_z)], (0.7, 0.7, 0.7))
+add_polyline([(marker_dist, 0.0, line_z), (marker_dist, y_max, line_z)],
+             (1.0, 0.55, 0.1))
 
 geo.addAttrib(hou.attribType.Global, "marker_dist", marker_dist)
 geo.addAttrib(hou.attribType.Global, "speed_scale", scale)

@@ -343,7 +343,13 @@ world width (~324 px on a 1280 px frame) with a leftward origin shift so its
 right edge keeps a margin; the POV panel targets 34% of the frame width at
 2 m in front (~456 px). The POV tan_v had to use the vertical half-angle
 (18 * resy/resx, not 18) -- using the horizontal value inflated the fit by the
-aspect ratio and pushed the panel off the bottom of the shot. The POV centre
-was moved to 82%/11% of the frame so it sits in the actual upper-right corner;
-`speed_graph.py` gained wider padding (6% in x, 24% in y) and the ticks stay
-inside the panel, so the whole trace fits its box.
+aspect ratio and pushed the panel off the bottom of the shot. The fit must
+also use the camera's real aperture (41.42 mm), not a hardcoded 36 mm, or the
+inset is mispositioned and mis-sized. The POV centre is at 82%/10% of the
+frame so it sits in the actual upper-right corner; panel spans x 849-1218,
+y 28-138 with data at x 887-1212, y 43-116 (fully inside). `speed_graph.py`
+gained wider padding (9% x, 30% y) and in-panel ticks so the trace fits its
+box. The panel fill, frame and plot now sit at almost the same local z
+(0.01 / 0.011): the old 0.1 m gap caused perspective parallax in the close
+POV inset that pushed the trace outside the box. The panel keeps its original
+dark colour (`graph_panel` 0.04/0.09/0.15, emit 0.7).

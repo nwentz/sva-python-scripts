@@ -96,13 +96,17 @@ The dark middle of the return is skipped in the *presented* video via
   accumulates PNGs.
 - The speed graph is back in the POV as a camera-locked HUD: `build_pov.py`
   keyframes its world transform every frame from the same camera basis, 2 m
-  in front of the lens, scaled to 34% of the frame width (~456 px) with the
-  panel centre at 82%/11% of the frame -- tucked into the **upper-right corner**,
-  clear of the rails that sweep through the lower half. `speed_graph.py` uses
-  wider padding (6% x, 24% y) with in-panel ticks so the trace fits its box. Use
-  the *vertical* half-angle (18*resy/resx) for the fit -- using 18 alone is the
-  horizontal tan and pushes the panel off the bottom. Only the train and the diagnostic
-  centreline are hidden now.
+  in front of the lens, scaled to 30% of the frame width with the panel centre
+  at 82%/10% of the frame -- tucked into the **upper-right corner**, clear of
+  the rails below. The fit MUST use the camera's real aperture (41.42 mm) and
+  the vertical half-angle (aperture/2 * resy/resx / focal); hardcoded 36 mm or
+  horizontal tan misplaces/mis-sizes the inset. Panel spans x 849-1218, y
+  28-138; data spans x 887-1212, y 43-116 (fully inside). `speed_graph.py`
+  uses 9%/30% padding with in-panel ticks so the trace fits its box. Fill,
+  frame and plot share almost the same local z (0.01/0.011); the old 0.1 m gap
+  caused perspective parallax that pushed the trace outside the box. The panel
+  keeps its original dark colour (0.04/0.09/0.15, emit 0.7). Only the train and
+  diagnostic centreline are hidden now.
 - `frames.py` keeps the track upright outside loops/return, restoring supports
   after the second loop (36 towers) in the overview scene.
 
