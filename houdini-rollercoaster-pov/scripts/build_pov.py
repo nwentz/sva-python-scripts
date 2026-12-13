@@ -86,20 +86,29 @@ if test_frames:
     end_frame = test_frames
 
 # Motion graph as a camera-locked HUD.  Its local panel bounds are written by
-# speed_graph.py; fit them to a small lower-right inset a metre in front of
-# the lens.  The graph is keyframed every frame from the same camera basis.
+# speed_graph.py.  Place the panel centre at a fixed screen fraction (75% across,
+# 24% down -- upper-right, clear of the rails) two metres in front of the lens,
+# scaled to fill ~34% of the frame width.  The graph is keyframed every frame
+# from the same camera basis.
 graph = hou.node("/obj/speed_graph")
 graph_geo = hou.node("/obj/speed_graph/OUT").geometry()
 gx0, gx1 = graph_geo.floatAttribValue("panel_x0"), graph_geo.floatAttribValue("panel_x1")
 gy0, gy1 = graph_geo.floatAttribValue("panel_y0"), graph_geo.floatAttribValue("panel_y1")
 local_w, local_h = gx1 - gx0, gy1 - gy0
 focal_mm = float(cam.parm("focal").eval())
-tan_v = 18.0 / focal_mm  # half-height of 36 mm film / focal length
-graph_distance = 0.8
+# Vertical half-angle: the 36 mm film is horizontal, so the half-height is
+# 18 * resy/resx.  Using 18 directly treats horizontal tan as vertical and
+# inflates both the fit and the on-screen offset by the aspect ratio.
+tan_v = (18.0 * float(resolution[1]) / float(resolution[0])) / focal_mm
+graph_distance = 2.0
 visible_h = 2.0 * graph_distance * tan_v
 visible_w = visible_h * float(resolution[0]) / float(resolution[1])
-graph_scale = min((visible_w * 0.22) / local_w, (visible_h * 0.08) / local_h)
+graph_scale = (visible_w * 0.34) / local_w
 gw, gh = local_w * graph_scale, local_h * graph_scale
+# Screen fractions for the panel centre: x = 0.75, y = 0.24 of the frame
+# (upper-right corner, clear of the rails sweeping through the lower half).
+screen_x = visible_w * (0.75 - 0.5)
+screen_y = -visible_h * (0.24 - 0.5)
 graph_parms = [graph.parm(name) for name in ("tx", "ty", "tz", "rx", "ry", "rz")]
 graph_previous = None
 
@@ -122,11 +131,9 @@ for frame in range(1, end_frame + 1):
 
     # Dock the graph in the camera's lower-right using the same basis.
     forward = -back
-    panel_center = (
-        eye + forward * graph_distance
-        + right * (visible_w * 0.34 - gw * 0.5)
-        - up * (visible_h * 0.30 - gh * 0.5)
-    )
+    panel_center = eye + forward * graph_distance + right * screen_x + up * screen_y
+    # The panel's local origin is its lower-left corner; convert the desired
+    # centre to that origin so the whole panel lands inside the frame.
     origin = (panel_center
               - right * ((gx0 + gx1) * 0.5 * graph_scale)
               - up * ((gy0 + gy1) * 0.5 * graph_scale))

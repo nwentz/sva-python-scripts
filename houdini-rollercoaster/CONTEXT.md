@@ -337,3 +337,10 @@ lower-right and is fully visible instead of being cut off. The POV now shows
 the same motion graph as a camera-locked HUD (`build_pov.py` keyframes the
 graph transform alongside the camera at 0.8 m in front, scaled to 0.22/0.08
 of the frame with extra corner margin, so it is not clipped).
+
+Both insets were then enlarged: the overview panel is rescaled to 10.5 m
+world width (~324 px on a 1280 px frame) with a leftward origin shift so its
+right edge keeps a margin; the POV panel targets 34% of the frame width at
+2 m in front (~456 px). The POV tan_v had to use the vertical half-angle
+(18 * resy/resx, not 18) -- using the horizontal value inflated the fit by the
+aspect ratio and pushed the panel off the bottom of the shot.

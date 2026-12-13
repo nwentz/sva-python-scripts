@@ -515,7 +515,7 @@ graph_matrix = hou.Matrix4((
 # panel just outside the frustum) but rescale for the current panel width.  The
 # old plot was ~322 m wide at scale 0.01696 -> ~5.5 m on screen; preserve that
 # world size so the inset stays in the lower-right at any track length.
-target_world_width = 5.46
+target_world_width = 10.5
 fit_scale = target_world_width / local_width
 # Old on-screen basis (unit rows) from the previously working locked inset.
 old_basis = (
@@ -527,7 +527,13 @@ rows = [
     [old_basis[0][c] * fit_scale for c in range(3)] + [0.0],
     [old_basis[1][c] * fit_scale for c in range(3)] + [0.0],
     list(old_basis[2]) + [0.0],
-    [16.627015655564907, 42.78121218469411, -146.06667297351444, 1.0],
+    # Shift left along screen-right so the larger inset keeps its right margin.
+    [
+        16.627015655564907 - old_basis[0][0] * 2.4,
+        42.78121218469411 - old_basis[0][1] * 2.4,
+        -146.06667297351444 - old_basis[0][2] * 2.4,
+        1.0,
+    ],
 ]
 graph.setWorldTransform(hou.Matrix4(tuple(tuple(row) for row in rows)))
 print("graph inset: local width %.2f, scale %.6f, world width %.2f m" %

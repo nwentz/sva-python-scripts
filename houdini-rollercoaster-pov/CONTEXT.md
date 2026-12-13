@@ -95,9 +95,12 @@ The dark middle of the return is skipped in the *presented* video via
   encoding (only with `--encode`; single stills are kept), so the folder never
   accumulates PNGs.
 - The speed graph is back in the POV as a camera-locked HUD: `build_pov.py`
-  keyframes its world transform every frame from the same camera basis, 0.8 m
-  in front of the lens, scaled to 0.22/0.08 of the frame with extra corner
-  margin so it is fully inside the shot. Only the train and the diagnostic
+  keyframes its world transform every frame from the same camera basis, 2 m
+  in front of the lens, scaled to 34% of the frame width (~456 px) with the
+  panel centre at 75%/24% of the frame -- the **upper-right** corner, clear of
+  the rails that sweep through the lower half. Use
+  the *vertical* half-angle (18*resy/resx) for the fit -- using 18 alone is the
+  horizontal tan and pushes the panel off the bottom. Only the train and the diagnostic
   centreline are hidden now.
 - `frames.py` keeps the track upright outside loops/return, restoring supports
   after the second loop (36 towers) in the overview scene.
