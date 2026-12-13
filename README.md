@@ -50,25 +50,40 @@ Edit `houdini-rollercoaster\config\track.json` (hills, turns, loops as numbers),
 
 
 
+## WHAT I SET OUT TO DO
+
+I set out to create a procedural rollercoaster made in Houdini which would be showcased as a video of the scene fully rendered out.
 
 
 
 
+## WHAT I MADE
+
+
+I had my AI agent make a procedural rollercoaster in Houdini and render two videos. One from an overview perspective and one from a rider of the coaster's perspective. This is a change from what I originally thought of doing as I believe having these two versions diversifies the project and gives it added context from the two different ways of experiencing the ride.
 
 
 
 
+## WHAT I LEARNED
+
+I learned to utilize official documentation of the software I'm working in. In this case, Houdini. I also learned the value of reference images for the project and how much time a single issue can affect the progress of a project. My graph issue in the POV version of my project took way too much time to resolve and cost me time I could have spent further refining my project.
 
 
 
 
+## WHAT DOESN'T WORK YET
+
+
+The tracks are still a bit bumpy, there could be more loops and a cooler structure to the ride overall, and I think that the realism could be pushed a bit more as well.
 
 
 
+## WHAT I'D DO NEXT
 
 
 
-
+I would make a GUI in Houdini where anyone could easily create their own rollercoaster designs as well as apply my project fixes relevant to what I have now.
 
 
 
