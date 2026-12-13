@@ -97,8 +97,9 @@ The dark middle of the return is skipped in the *presented* video via
 - The speed graph is back in the POV as a camera-locked HUD: `build_pov.py`
   keyframes its world transform every frame from the same camera basis, 2 m
   in front of the lens, scaled to 34% of the frame width (~456 px) with the
-  panel centre at 75%/24% of the frame -- the **upper-right** corner, clear of
-  the rails that sweep through the lower half. Use
+  panel centre at 82%/11% of the frame -- tucked into the **upper-right corner**,
+  clear of the rails that sweep through the lower half. `speed_graph.py` uses
+  wider padding (6% x, 24% y) with in-panel ticks so the trace fits its box. Use
   the *vertical* half-angle (18*resy/resx) for the fit -- using 18 alone is the
   horizontal tan and pushes the panel off the bottom. Only the train and the diagnostic
   centreline are hidden now.

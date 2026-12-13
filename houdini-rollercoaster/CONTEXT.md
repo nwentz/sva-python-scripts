@@ -343,4 +343,7 @@ world width (~324 px on a 1280 px frame) with a leftward origin shift so its
 right edge keeps a margin; the POV panel targets 34% of the frame width at
 2 m in front (~456 px). The POV tan_v had to use the vertical half-angle
 (18 * resy/resx, not 18) -- using the horizontal value inflated the fit by the
-aspect ratio and pushed the panel off the bottom of the shot.
+aspect ratio and pushed the panel off the bottom of the shot. The POV centre
+was moved to 82%/11% of the frame so it sits in the actual upper-right corner;
+`speed_graph.py` gained wider padding (6% in x, 24% in y) and the ticks stay
+inside the panel, so the whole trace fits its box.

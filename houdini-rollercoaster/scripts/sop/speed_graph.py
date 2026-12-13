@@ -69,9 +69,10 @@ def add_polyline(coords, color):
     line.setAttribValue(a_material, "/obj/materials/graph")
 
 
-# Inset panel: padding around the plot, a dark fill and a thin light frame.
-pad_x = length * 0.035
-pad_y = y_max * 0.14
+# Inset panel: generous padding so the axes, ticks and the full speed trace
+# all sit comfortably inside the frame (not on its edge).
+pad_x = length * 0.06
+pad_y = y_max * 0.24
 x0, x1 = -pad_x, length + pad_x
 y0, y1 = -pad_y, y_max + pad_y
 add_quad([(x0, y0), (x1, y0), (x1, y1), (x0, y1)],
@@ -83,7 +84,8 @@ add_polyline(samples, (0.2, 0.8, 1.0))
 add_polyline([(0.0, 0.0, 0.0), (length, 0.0, 0.0)], (0.7, 0.7, 0.7))
 add_polyline([(0.0, 0.0, 0.0), (0.0, y_max, 0.0)], (0.7, 0.7, 0.7))
 for value in [i * tick for i in range(1, int(length / tick) + 1)]:
-    add_polyline([(value, -1.0, 0.0), (value, 1.0, 0.0)], (0.7, 0.7, 0.7))
+    add_polyline([(value, y0 + pad_y * 0.25, 0.0),
+                  (value, y0 + pad_y * 0.75, 0.0)], (0.7, 0.7, 0.7))
 add_polyline([(marker_dist, 0.0, 0.0), (marker_dist, y_max, 0.0)], (1.0, 0.55, 0.1))
 
 geo.addAttrib(hou.attribType.Global, "marker_dist", marker_dist)

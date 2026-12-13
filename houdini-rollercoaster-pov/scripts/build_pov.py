@@ -87,9 +87,9 @@ if test_frames:
 
 # Motion graph as a camera-locked HUD.  Its local panel bounds are written by
 # speed_graph.py.  Place the panel centre at a fixed screen fraction (75% across,
-# 24% down -- upper-right, clear of the rails) two metres in front of the lens,
-# scaled to fill ~34% of the frame width.  The graph is keyframed every frame
-# from the same camera basis.
+# 11% down -- tucked into the upper-right CORNER) two metres in front of the
+# lens, scaled to fill ~34% of the frame width.  The graph is keyframed every
+# frame from the same camera basis.
 graph = hou.node("/obj/speed_graph")
 graph_geo = hou.node("/obj/speed_graph/OUT").geometry()
 gx0, gx1 = graph_geo.floatAttribValue("panel_x0"), graph_geo.floatAttribValue("panel_x1")
@@ -107,8 +107,8 @@ graph_scale = (visible_w * 0.34) / local_w
 gw, gh = local_w * graph_scale, local_h * graph_scale
 # Screen fractions for the panel centre: x = 0.75, y = 0.24 of the frame
 # (upper-right corner, clear of the rails sweeping through the lower half).
-screen_x = visible_w * (0.75 - 0.5)
-screen_y = -visible_h * (0.24 - 0.5)
+screen_x = visible_w * (0.82 - 0.5)
+screen_y = -visible_h * (0.11 - 0.5)
 graph_parms = [graph.parm(name) for name in ("tx", "ty", "tz", "rx", "ry", "rz")]
 graph_previous = None
 

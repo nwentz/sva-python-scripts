@@ -6,7 +6,7 @@ A rider's-eye-view version of the procedural rollercoaster. This is a **separate
 
 **Video:** [rollercoaster_pov.mp4](rollercoaster_pov.mp4) — 21.46 s, 1280×720, 24 fps, 515 frames. The track is a **closed circuit**: a powered, underground return runs from the last visible straight back to the station. A match cut skips the long black middle of its tunnel (source frame 493 → 810: the same dark tunnel view, pixel diff ~4), so only a couple of seconds of tunnel remain. The final sample is exactly the first sample in position, tangent and up vector, so the camera arrives back at the station with the launch speed and the video repeats with no visible teleport at the seam.
 
-The rails are continuous swept beams from the shared frames, so there are no exposed box ends at loop and bank transitions; loop and turn frames are blended over roughly 8 m to keep the camera roll smooth. The motion graph is back as a camera-locked HUD in the **upper-right** corner, clear of the rails and fully inside the frame (no clipping).
+The rails are continuous swept beams from the shared frames, so there are no exposed box ends at loop and bank transitions; loop and turn frames are blended over roughly 8 m to keep the camera roll smooth. The motion graph is back as a camera-locked HUD tucked into the **upper-right corner**, clear of the rails; its axes, ticks and speed trace all sit inside the framed panel.
 
 ## Reproduce
 
